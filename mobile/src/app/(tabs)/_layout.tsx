@@ -18,7 +18,7 @@ const TABS: Record<string, { label: string; icon: IconName; active: IconName }> 
   profile: { label: 'Profile', icon: 'person-outline', active: 'person' },
 };
 
-function TabBar({ state, navigation }: TabBarProps) {
+function TabBar({ state, navigateToTab }: TabBarProps) {
   const insets = useSafeAreaInsets();
   return (
     <View pointerEvents="box-none" style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, 12) }]}>
@@ -35,8 +35,7 @@ function TabBar({ state, navigation }: TabBarProps) {
               accessibilityLabel={tab.label}
               onPress={() => {
                 if (Platform.OS !== 'web') void Haptics.selectionAsync();
-                const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-                if (!focused && !event.defaultPrevented) navigation.navigate(route.name);
+                if (!focused) navigateToTab(route.key);
               }}
               style={[styles.item, focused && styles.itemActive]}>
               <Ionicons name={focused ? tab.active : tab.icon} size={21} color={focused ? colors.white : colors.muted} />

@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -31,7 +31,7 @@ export default function HomeDetail() {
 
   const [windowId, setWindowId] = useState<number | null>(null);
   const [nights, setNights] = useState(Number(params.nights) || 5);
-  const [start, setStart] = useState<string | null>(null);
+  const [startPick, setStart] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -39,17 +39,11 @@ export default function HomeDetail() {
   const [photo, setPhoto] = useState(0);
 
   const upcoming = (home?.availability ?? []).filter((a) => a.end > toIso(today()));
-  const win = upcoming.find((a) => a.id === windowId) ?? null;
+  const hint = params.start;
+  const win =
+    upcoming.find((a) => a.id === windowId) ?? upcoming.find((a) => hint && hint >= a.start && hint < a.end) ?? upcoming[0] ?? null;
+  const start = startPick ?? (win ? initialStart(win, hint) : null);
 
-  useEffect(() => {
-    if (!home || windowId !== null) return;
-    const hint = params.start;
-    const w = upcoming.find((a) => hint && hint >= a.start && hint < a.end) ?? upcoming[0];
-    if (w) {
-      setWindowId(w.id);
-      setStart(initialStart(w, hint));
-    }
-  }, [home, windowId, params.start, upcoming]);
 
   if (error) return <SafeAreaView style={{ flex: 1, padding: 20 }}><ErrorNote text={error} /></SafeAreaView>;
   if (!home || !user) return <Loading />;
@@ -207,7 +201,7 @@ export default function HomeDetail() {
                           icon="calendar-outline"
                           label={fmtRange(a.start, a.end)}
                           tone="mint"
-                          selected={a.id === windowId}
+                          selected={a.id === win?.id}
                           onPress={() => {
                             setWindowId(a.id);
                             setStart(initialStart(a));
