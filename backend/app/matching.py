@@ -1,0 +1,135 @@
+"""Flexible-date search and multi-member swap chains."""
+
+from dataclasses import dataclass
+from datetime import date, timedelta
+
+from sqlmodel import Session, select
+
+from .models import Availability, CircleMember, Home, Swap, User, Wish
+
+MAX_CHAIN = 4
+
+
+def _busy(session: Session, home_id: int) -> list[tuple[date, date]]:
+    rows = session.exec(
+        select(Swap).where(Swap.home_id == home_id, Swap.status == "accepted")
+    ).all()
+    return [(s.start, s.end) for s in rows]
+
+
+def _overlaps(a: tuple[date, date], b: tuple[date, date]) -> bool:
+    return a[0] < b[1] and b[0] < a[1]
+
+
+def fit(
+    avail: Availability, nights: int, earliest: date, latest: date, busy: list[tuple[date, date]]
+) -> tuple[date, date] | None:
+    """First check-in/check-out pair of `nights` inside both the window and the availability."""
+    if nights < avail.min_nights:
+        return None
+    start = max(avail.start, earliest, date.today())
+    last_out = min(avail.end, latest)
+    while start + timedelta(days=nights) <= last_out:
+        stay = (start, start + timedelta(days=nights))
+        if not any(_overlaps(stay, b) for b in busy):
+            return stay
+        start += timedelta(days=1)
+    return None
+
+
+def is_available(session: Session, home_id: int, start: date, end: date) -> bool:
+    nights = (end - start).days
+    busy = _busy(session, home_id)
+    for a in session.exec(select(Availability).where(Availability.home_id == home_id)).all():
+        if a.start <= start and end <= a.end and nights >= a.min_nights:
+            return not any(_overlaps((start, end), b) for b in busy)
+    return False
+
+
+def first_fit(session: Session, home: Home, nights: int, earliest: date, latest: date) -> tuple[date, date] | None:
+    busy = _busy(session, home.id)
+    best = None
+    for a in session.exec(select(Availability).where(Availability.home_id == home.id)).all():
+        stay = fit(a, nights, earliest, latest, busy)
+        if stay and (best is None or stay[0] < best[0]):
+            best = stay
+    return best
+
+
+def search(
+    session: Session,
+    *,
+    city: str | None,
+    nights: int,
+    earliest: date,
+    latest: date,
+    exclude_user: int | None,
+    circle_id: int | None = None,
+) -> list[tuple[Home, date, date]]:
+    q = select(Home).where(Home.active == True)  # noqa: E712
+    if city:
+        q = q.where(Home.city.ilike(f"%{city.strip()}%"))  # type: ignore[attr-defined]
+    if exclude_user:
+        q = q.where(Home.owner_id != exclude_user)
+    if circle_id:
+        members = select(CircleMember.user_id).where(CircleMember.circle_id == circle_id)
+        q = q.where(Home.owner_id.in_(members))  # type: ignore[attr-defined]
+    results = []
+    for home in session.exec(q).all():
+        stay = first_fit(session, home, nights, earliest, latest)
+        if stay:
+            results.append((home, stay[0], stay[1]))
+    results.sort(key=lambda r: r[1])
+    return results
+
+
+@dataclass
+class Edge:
+    guest: User
+    host: User
+    home: Home
+    start: date
+    end: date
+    city: str
+
+
+def _edges_from(session: Session, guest: User) -> list[Edge]:
+    edges = []
+    for wish in session.exec(select(Wish).where(Wish.user_id == guest.id)).all():
+        for home, start, end in search(
+            session,
+            city=wish.city,
+            nights=wish.nights,
+            earliest=wish.earliest,
+            latest=wish.latest,
+            exclude_user=guest.id,
+        ):
+            edges.append(Edge(guest, session.get(User, home.owner_id), home, start, end, wish.city))
+    return edges
+
+
+def find_chains(session: Session, user: User, limit: int = 10) -> list[list[Edge]]:
+    """Cycles user -> host1 -> host2 ... -> user where every member stays with the next one."""
+    cache: dict[int, list[Edge]] = {}
+
+    def edges(u: User) -> list[Edge]:
+        if u.id not in cache:
+            cache[u.id] = _edges_from(session, u)
+        return cache[u.id]
+
+    chains: list[list[Edge]] = []
+
+    def dfs(path: list[Edge], visited: set[int]) -> None:
+        if len(chains) >= limit:
+            return
+        current = path[-1].host
+        for e in edges(current):
+            if e.host.id == user.id:
+                chains.append(path + [e])
+            elif e.host.id not in visited and len(path) + 1 < MAX_CHAIN:
+                dfs(path + [e], visited | {e.host.id})
+
+    for e in edges(user):
+        dfs([e], {user.id, e.host.id})
+    chains.sort(key=len)
+    return chains
