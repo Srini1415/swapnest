@@ -155,13 +155,22 @@ def restore_media(archive_path: pathlib.Path) -> int:
         raise FileNotFoundError(f"Archive not found: {archive_path}")
 
     with tempfile.TemporaryDirectory() as tmp:
-        tmp_path = pathlib.Path(tmp)
+        tmp_path = pathlib.Path(tmp).resolve()
         with tarfile.open(archive_path, "r:gz") as tar:
             for member in tar.getmembers():
+                if member.issym() or member.islnk() or not (member.isfile() or member.isdir()):
+                    raise ValueError(f"Refusing non-regular tar entry: {member.name}")
                 member_dest = (tmp_path / member.name).resolve()
-                if not str(member_dest).startswith(str(tmp_path.resolve())):
+                if member_dest != tmp_path and not str(member_dest).startswith(str(tmp_path) + os.sep):
                     raise ValueError(f"Unsafe path in archive: {member.name}")
-            tar.extractall(tmp_path)
+                if member.isdir():
+                    member_dest.mkdir(parents=True, exist_ok=True)
+                elif member.isfile():
+                    member_dest.parent.mkdir(parents=True, exist_ok=True)
+                    extracted = tar.extractfile(member)
+                    if extracted is None:
+                        raise ValueError(f"Unable to read archive member: {member.name}")
+                    member_dest.write_bytes(extracted.read())
 
         meta = json.loads((tmp_path / "checksums.json").read_text(encoding="utf-8"))
         restored = 0
