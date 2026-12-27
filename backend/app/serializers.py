@@ -81,10 +81,11 @@ def rating_for_home(session: Session, home_id: int) -> tuple[float | None, int]:
     return (round(float(avg), 1) if avg is not None else None), int(count)
 
 
-def user_circles(session: Session, user_id: int) -> list[dict]:
-    rows = session.exec(
-        select(Circle).join(CircleMember, CircleMember.circle_id == Circle.id).where(CircleMember.user_id == user_id)
-    ).all()
+def user_circles(session: Session, user_id: int, include_private: bool = False) -> list[dict]:
+    stmt = select(Circle).join(CircleMember, CircleMember.circle_id == Circle.id).where(CircleMember.user_id == user_id)
+    if not include_private:
+        stmt = stmt.where(Circle.private == False)  # noqa: E712
+    rows = session.exec(stmt).all()
     return [{"id": c.id, "name": c.name, "private": c.private} for c in rows]
 
 
@@ -128,6 +129,7 @@ def user_private(session: Session, user: User) -> dict:
             "role": user.role,
             "account_status": user.account_status,
             "accepted_terms": user.accepted_terms_at is not None,
+            "circles": user_circles(session, user.id, include_private=True),
             "verification_signals": serialize_signals(session, user.id, include_unconfigured=True),
         }
     )

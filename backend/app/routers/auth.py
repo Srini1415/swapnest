@@ -11,8 +11,10 @@ from ..models import (
     CommunityListing,
     CreditTxn,
     DeletionRequest,
+    Home,
     MediaObject,
     Review,
+    Swap,
     User,
     UserBlock,
     VerificationSignal,
@@ -28,7 +30,7 @@ from ..security import (
     round_coord,
     verify_password,
 )
-from ..serializers import serialize_signals, user_private, user_public
+from ..serializers import home_brief, serialize_signals, user_private, user_public
 from ..storage import get_storage_client
 
 router = APIRouter(tags=["auth"])
@@ -179,18 +181,39 @@ def my_credits(user: User = Depends(current_user), session: Session = Depends(ge
 
 
 def _execute_account_deletion(session: Session, user: User, reason: str) -> DeletionRequest:
-    req = DeletionRequest(user_id=user.id, status="completed", reason=reason.strip())
-    session.add(req)
-
-    # Delete user's stored media objects
+    media_failed = False
     media_rows = session.exec(select(MediaObject).where(MediaObject.owner_id == user.id)).all()
     storage = get_storage_client()
     for m in media_rows:
         try:
             storage.delete(m.object_path)
+            session.delete(m)
         except Exception:
-            pass
-        session.delete(m)
+            media_failed = True
+
+    req = DeletionRequest(
+        user_id=user.id,
+        status="processing" if media_failed else "completed",
+        reason=reason.strip(),
+    )
+    session.add(req)
+
+    # Deactivate user's home-exchange listings and cancel pending swaps
+    homes = session.exec(select(Home).where(Home.owner_id == user.id)).all()
+    for h in homes:
+        h.active = False
+        session.add(h)
+
+    pending_swaps = session.exec(
+        select(Swap).where(
+            or_(Swap.host_id == user.id, Swap.guest_id == user.id),
+            Swap.status == "pending",
+        )
+    ).all()
+    for sw in pending_swaps:
+        sw.status = "cancelled"
+        sw.cancelled_by = user.id
+        session.add(sw)
 
     # Cancel active community listings
     listings = session.exec(select(CommunityListing).where(CommunityListing.owner_id == user.id)).all()
@@ -263,7 +286,20 @@ def get_user(uid: int, viewer: User = Depends(current_user), session: Session = 
         raise HTTPException(404, "Member not found")
     if _is_blocked(session, viewer.id, uid):
         raise HTTPException(404, "Member not found")
-    return user_public(session, user)
+    data = user_public(session, user)
+    homes = session.exec(select(Home).where(Home.owner_id == uid, Home.active == True)).all()  # noqa: E712
+    reviews = session.exec(select(Review).where(Review.target_user_id == uid).order_by(Review.created_at.desc())).all()
+    data["homes"] = [home_brief(session, h) for h in homes]
+    data["reviews"] = [
+        {
+            "id": r.id,
+            "rating": r.rating,
+            "body": r.body,
+            "author_name": (session.get(User, r.author_id).name if session.get(User, r.author_id) else "Member"),
+        }
+        for r in reviews
+    ]
+    return data
 
 
 @router.get("/users/{uid}/reviews")
@@ -308,7 +344,7 @@ button{margin-top:16px;padding:12px 18px;background:#b91c1c;color:#fff;border:no
 </form></body></html>"""
 
 
-@router.post("/public/account-deletion", response_class=HTMLResponse)
+@router.post("/public/account-deletion", response_class=HTMLResponse, dependencies=[Depends(rate_limit_auth)])
 def public_deletion_submit(
     email: str = Form(...),
     password: str = Form(...),

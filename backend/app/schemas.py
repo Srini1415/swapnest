@@ -83,10 +83,10 @@ class HomeIn(BaseModel):
 class HomePatch(BaseModel):
     title: Optional[str] = None
     description: Optional[str] = None
-    bedrooms: Optional[int] = None
-    bathrooms: Optional[int] = None
-    sleeps: Optional[int] = None
-    credits_per_night: Optional[int] = None
+    bedrooms: Optional[int] = Field(default=None, ge=0, le=20)
+    bathrooms: Optional[int] = Field(default=None, ge=0, le=20)
+    sleeps: Optional[int] = Field(default=None, ge=1, le=30)
+    credits_per_night: Optional[int] = Field(default=None, ge=10, le=500)
     photos: Optional[list[str]] = None
     amenities: Optional[list[str]] = None
     house_rules: Optional[HouseRules] = None
