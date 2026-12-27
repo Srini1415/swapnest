@@ -2,16 +2,17 @@
 
 Requires owner-supplied SMTP credentials in staging/production:
 - SMTP_HOST
-- SMTP_PORT (default 587)
+- SMTP_PORT (default 587; 465 uses implicit SMTPS, all other ports enforce STARTTLS)
 - SMTP_USER
 - SMTP_PASSWORD
 - SMTP_FROM (default no-reply@swapnest.app)
-- PUBLIC_WEB_URL (for verification/reset links)
+- PUBLIC_API_URL (for verification/reset links)
 """
 
 import logging
 import os
 import smtplib
+import ssl
 from email.message import EmailMessage
 
 logger = logging.getLogger("swapnest.mailer")
@@ -22,7 +23,7 @@ def smtp_configured() -> bool:
 
 
 def send_email(to_email: str, subject: str, body_text: str) -> bool:
-    """Send a plain-text transactional email via SMTP STARTTLS.
+    """Send a plain-text transactional email via certificate-verified TLS.
 
     Returns True when delivered to the configured SMTP server, False when SMTP_HOST
     is not configured (honest unconfigured state — never fabricates delivery).
@@ -35,6 +36,7 @@ def send_email(to_email: str, subject: str, body_text: str) -> bool:
     user = os.getenv("SMTP_USER", "").strip()
     password = os.getenv("SMTP_PASSWORD", "")
     sender = os.getenv("SMTP_FROM", "no-reply@swapnest.app").strip()
+    tls_context = ssl.create_default_context()
 
     msg = EmailMessage()
     msg["From"] = sender
@@ -42,13 +44,18 @@ def send_email(to_email: str, subject: str, body_text: str) -> bool:
     msg["Subject"] = subject
     msg.set_content(body_text)
 
-    with smtplib.SMTP(host, port, timeout=15) as server:
-        server.ehlo()
-        if port != 25:
-            server.starttls()
+    if port == 465:
+        with smtplib.SMTP_SSL(host, port, timeout=15, context=tls_context) as server:
+            if user and password:
+                server.login(user, password)
+            server.send_message(msg)
+    else:
+        with smtplib.SMTP(host, port, timeout=15) as server:
             server.ehlo()
-        if user and password:
-            server.login(user, password)
-        server.send_message(msg)
+            server.starttls(context=tls_context)
+            server.ehlo()
+            if user and password:
+                server.login(user, password)
+            server.send_message(msg)
     logger.info("transactional_email_sent", extra={"path": "mailer"})
     return True
