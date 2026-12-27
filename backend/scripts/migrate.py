@@ -56,7 +56,10 @@ def run_migrations(target_engine=engine) -> list[str]:
             version = sql_file.name
             if version in already_applied:
                 continue
-            for stmt in split_sql_statements(sql_file.read_text(encoding="utf-8")):
+            sql = sql_file.read_text(encoding="utf-8")
+            if target_engine.dialect.name == "postgresql":
+                sql = sql.replace("INTEGER PRIMARY KEY", "SERIAL PRIMARY KEY")
+            for stmt in split_sql_statements(sql):
                 conn.execute(text(stmt))
             conn.execute(
                 text("INSERT INTO schema_migrations (version) VALUES (:version)"),

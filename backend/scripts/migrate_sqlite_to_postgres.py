@@ -56,6 +56,8 @@ def migrate_data(source_url: str, target_url: str) -> dict[str, tuple[int, int]]
 
     src_tables = set(inspect(src_engine).get_table_names())
     dst_tables = set(inspect(dst_engine).get_table_names())
+    dst_inspector = inspect(dst_engine)
+    is_pg = dst_engine.dialect.name == "postgresql"
     report: dict[str, tuple[int, int]] = {}
 
     with src_engine.connect() as src, dst_engine.begin() as dst:
@@ -63,15 +65,34 @@ def migrate_data(source_url: str, target_url: str) -> dict[str, tuple[int, int]]
             if table not in src_tables or table not in dst_tables:
                 continue
             qt = _quote(table)
+            bool_cols = {
+                c["name"]
+                for c in dst_inspector.get_columns(table)
+                if "BOOL" in str(c["type"]).upper()
+            }
             rows = src.execute(text(f"SELECT * FROM {qt}")).mappings().all()
             if rows:
                 cols = list(rows[0].keys())
                 col_list = ", ".join(_quote(c) for c in cols)
                 val_list = ", ".join(f":{c}" for c in cols)
+                payload = []
+                for r in rows:
+                    item = dict(r)
+                    for bc in bool_cols:
+                        if bc in item and item[bc] is not None:
+                            item[bc] = bool(item[bc])
+                    payload.append(item)
                 dst.execute(
                     text(f"INSERT INTO {qt} ({col_list}) VALUES ({val_list}) ON CONFLICT DO NOTHING"),
-                    [dict(r) for r in rows],
+                    payload,
                 )
+                if is_pg and "id" in cols:
+                    dst.execute(
+                        text(
+                            f"SELECT setval(pg_get_serial_sequence('{table}', 'id'), "
+                            f"COALESCE((SELECT MAX(id) FROM {qt}), 1), true)"
+                        )
+                    )
             src_count = int(src.execute(text(f"SELECT COUNT(*) FROM {qt}")).scalar() or 0)
             dst_count = int(dst.execute(text(f"SELECT COUNT(*) FROM {qt}")).scalar() or 0)
             report[table] = (src_count, dst_count)
