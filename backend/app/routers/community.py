@@ -75,9 +75,11 @@ def _max_capacity(listing: CommunityListing) -> int:
 def list_community_listings(
     city: str | None = None,
     zip_code: str | None = None,
+    neighborhood: str | None = None,
     listing_type: str | None = None,
     category: str | None = None,
     q: str | None = None,
+    offset: int = Query(default=0, ge=0),
     limit: int = Query(default=40, ge=1, le=100),
     user: User = Depends(current_user),
     session: Session = Depends(get_session),
@@ -92,13 +94,15 @@ def list_community_listings(
         .order_by(CommunityListing.created_at.desc())
     )
     rows = session.exec(stmt).all()
-    out = []
+    filtered = []
     for row in rows:
         if row.owner_id in blocked:
             continue
         if city and city.lower() not in row.city.lower():
             continue
         if zip_code and row.zip_code != zip_code.strip():
+            continue
+        if neighborhood and neighborhood.lower() not in (row.neighborhood or "").lower():
             continue
         if listing_type and row.listing_type != listing_type:
             continue
@@ -109,10 +113,9 @@ def list_community_listings(
             hay = f"{row.title} {row.description} {row.neighborhood} {row.category}".lower()
             if needle not in hay:
                 continue
-        out.append(community_listing_out(session, row))
-        if len(out) >= limit:
-            break
-    return out
+        filtered.append(row)
+    page = filtered[offset : offset + limit]
+    return [community_listing_out(session, row, viewer_id=user.id) for row in page]
 
 
 @router.post("/listings", status_code=201)

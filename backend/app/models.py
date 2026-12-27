@@ -329,3 +329,57 @@ class AuthToken(SQLModel, table=True):
     used_at: Optional[datetime] = None
     created_at: datetime = Field(default_factory=utcnow)
 
+
+class SavedItem(SQLModel, table=True):
+    __tablename__ = "saved_items"
+    __table_args__ = (UniqueConstraint("user_id", "target_type", "target_id", name="uq_saved_item"),)
+
+    id: str = Field(default_factory=new_uuid, primary_key=True)
+    user_id: int = Field(foreign_key="user.id", index=True)
+    target_type: str = Field(index=True)  # community, home
+    target_id: str = Field(index=True)
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class ListingLike(SQLModel, table=True):
+    __tablename__ = "listing_likes"
+    __table_args__ = (UniqueConstraint("user_id", "target_type", "target_id", name="uq_listing_like"),)
+
+    id: str = Field(default_factory=new_uuid, primary_key=True)
+    user_id: int = Field(foreign_key="user.id", index=True)
+    target_type: str = Field(index=True)  # community, home
+    target_id: str = Field(index=True)
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class ListingComment(SQLModel, table=True):
+    __tablename__ = "listing_comments"
+
+    id: str = Field(default_factory=new_uuid, primary_key=True)
+    user_id: int = Field(foreign_key="user.id", index=True)
+    target_type: str = Field(index=True)  # community, home
+    target_id: str = Field(index=True)
+    body: str
+    created_at: datetime = Field(default_factory=utcnow, index=True)
+
+
+class UserFollow(SQLModel, table=True):
+    __tablename__ = "user_follows"
+    __table_args__ = (UniqueConstraint("follower_id", "followed_id", name="uq_user_follow"),)
+
+    id: str = Field(default_factory=new_uuid, primary_key=True)
+    follower_id: int = Field(foreign_key="user.id", index=True)
+    followed_id: int = Field(foreign_key="user.id", index=True)
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class NotificationPref(SQLModel, table=True):
+    __tablename__ = "notification_prefs"
+
+    user_id: int = Field(foreign_key="user.id", primary_key=True)
+    offers_enabled: bool = Field(default=True)
+    messages_enabled: bool = Field(default=True)
+    comments_enabled: bool = Field(default=True)
+    community_updates: bool = Field(default=True)
+    last_read_at: datetime = Field(default_factory=utcnow)
+

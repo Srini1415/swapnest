@@ -10,7 +10,10 @@ from .models import (
     CommunityOffer,
     CommunityReview,
     Home,
+    ListingComment,
+    ListingLike,
     Review,
+    SavedItem,
     Swap,
     User,
     VerificationSignal,
@@ -260,7 +263,7 @@ def swap_out(session: Session, swap: Swap, viewer_id: int) -> dict:
     }
 
 
-def community_listing_out(session: Session, listing: CommunityListing) -> dict:
+def community_listing_out(session: Session, listing: CommunityListing, viewer_id: int | None = None) -> dict:
     owner = session.get(User, listing.owner_id)
     accepted_count = session.exec(
         select(func.count(CommunityOffer.id)).where(
@@ -268,6 +271,41 @@ def community_listing_out(session: Session, listing: CommunityListing) -> dict:
             CommunityOffer.status.in_(["accepted", "completed"]),
         )
     ).one()
+    like_count = session.exec(
+        select(func.count(ListingLike.id)).where(
+            ListingLike.target_type == "community",
+            ListingLike.target_id == listing.id,
+        )
+    ).one()
+    comment_count = session.exec(
+        select(func.count(ListingComment.id)).where(
+            ListingComment.target_type == "community",
+            ListingComment.target_id == listing.id,
+        )
+    ).one()
+    liked_by_me = False
+    saved_by_me = False
+    if viewer_id is not None:
+        liked_by_me = (
+            session.exec(
+                select(ListingLike).where(
+                    ListingLike.user_id == viewer_id,
+                    ListingLike.target_type == "community",
+                    ListingLike.target_id == listing.id,
+                )
+            ).first()
+            is not None
+        )
+        saved_by_me = (
+            session.exec(
+                select(SavedItem).where(
+                    SavedItem.user_id == viewer_id,
+                    SavedItem.target_type == "community",
+                    SavedItem.target_id == listing.id,
+                )
+            ).first()
+            is not None
+        )
     return {
         "id": listing.id,
         "owner_id": listing.owner_id,
@@ -282,6 +320,10 @@ def community_listing_out(session: Session, listing: CommunityListing) -> dict:
         "duration_minutes": listing.duration_minutes,
         "help_capacity": listing.help_capacity,
         "accepted_count": int(accepted_count),
+        "like_count": int(like_count),
+        "comment_count": int(comment_count),
+        "liked_by_me": liked_by_me,
+        "saved_by_me": saved_by_me,
         "offered_item": listing.offered_item,
         "desired_item": listing.desired_item,
         "photos": listing.photos,

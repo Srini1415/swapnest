@@ -1,6 +1,7 @@
 import json
 
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import delete, or_
 from sqlmodel import Session, select
 
 from ..db import get_session
@@ -10,6 +11,7 @@ from ..models import (
     CommunityReport,
     User,
     UserBlock,
+    UserFollow,
     utcnow,
 )
 from ..schemas import CommunityReportIn, ModerationActionIn
@@ -48,6 +50,14 @@ def block_user(target_id: int, user: User = Depends(current_user), session: Sess
         return {"blocked_id": target_id, "status": "blocked"}
     blk = UserBlock(blocker_id=user.id, blocked_id=target_id)
     session.add(blk)
+    session.exec(
+        delete(UserFollow).where(
+            or_(
+                (UserFollow.follower_id == user.id) & (UserFollow.followed_id == target_id),
+                (UserFollow.follower_id == target_id) & (UserFollow.followed_id == user.id),
+            )
+        )
+    )
     session.add(
         AuditEvent(
             actor_id=user.id,

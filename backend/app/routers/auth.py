@@ -387,6 +387,18 @@ def _execute_account_deletion(session: Session, user: User, reason: str) -> Dele
         lst.updated_at = utcnow()
         session.add(lst)
 
+    # Clean up personal saves, likes, comments, follows, and notification preferences
+    from sqlalchemy import delete as sa_delete
+    from ..models import ListingComment, ListingLike, NotificationPref, SavedItem, UserFollow
+
+    session.exec(sa_delete(SavedItem).where(SavedItem.user_id == user.id))
+    session.exec(sa_delete(ListingLike).where(ListingLike.user_id == user.id))
+    session.exec(sa_delete(ListingComment).where(ListingComment.user_id == user.id))
+    session.exec(
+        sa_delete(UserFollow).where(or_(UserFollow.follower_id == user.id, UserFollow.followed_id == user.id))
+    )
+    session.exec(sa_delete(NotificationPref).where(NotificationPref.user_id == user.id))
+
     # Revoke all active sessions & anonymize PII
     user.account_status = "deleted"
     user.token_version += 1
