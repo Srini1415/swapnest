@@ -2,7 +2,7 @@ import json
 
 from fastapi import APIRouter, Depends, Form, HTTPException
 from fastapi.responses import HTMLResponse
-from sqlalchemy import or_
+from sqlalchemy import or_, update
 from sqlmodel import Session, select
 
 from ..db import get_session
@@ -204,16 +204,11 @@ def _execute_account_deletion(session: Session, user: User, reason: str) -> Dele
         h.active = False
         session.add(h)
 
-    pending_swaps = session.exec(
-        select(Swap).where(
-            or_(Swap.host_id == user.id, Swap.guest_id == user.id),
-            Swap.status == "pending",
-        )
-    ).all()
-    for sw in pending_swaps:
-        sw.status = "cancelled"
-        sw.cancelled_by = user.id
-        session.add(sw)
+    session.exec(
+        update(Swap)
+        .where(or_(Swap.host_id == user.id, Swap.guest_id == user.id), Swap.status == "pending")
+        .values(status="cancelled", cancelled_by=user.id)
+    )
 
     # Cancel active community listings
     listings = session.exec(select(CommunityListing).where(CommunityListing.owner_id == user.id)).all()
