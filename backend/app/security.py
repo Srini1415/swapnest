@@ -10,7 +10,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlmodel import Session
 
 from .db import get_session
-from .models import AccountStatus, Profile, UserRole
+from .models import User
 
 SECRET_KEY = os.getenv("SECRET_KEY", "dev-only-secret-change-me-in-production-32b")
 ALGORITHM = "HS256"
@@ -27,13 +27,12 @@ def verify_password(password: str, hashed: str) -> bool:
     return bcrypt.checkpw(password.encode(), hashed.encode())
 
 
-def create_token(user_id: str) -> str:
+def create_token(user_id: int, token_version: int = 1) -> str:
     exp = datetime.now(timezone.utc) + timedelta(days=TOKEN_DAYS)
-    return jwt.encode({"sub": user_id, "exp": exp}, SECRET_KEY, algorithm=ALGORITHM)
+    return jwt.encode({"sub": str(user_id), "tv": token_version, "exp": exp}, SECRET_KEY, algorithm=ALGORITHM)
 
 
 def round_coord(value: float | None) -> float | None:
-    """Round coordinates to 2 decimal places (~1.1 km) to prevent exact address leaks."""
     if value is None:
         return None
     return round(value, 2)
@@ -42,23 +41,29 @@ def round_coord(value: float | None) -> float | None:
 def current_user(
     creds: HTTPAuthorizationCredentials | None = Depends(bearer),
     session: Session = Depends(get_session),
-) -> Profile:
+) -> User:
     if creds is None:
         raise HTTPException(401, "Not signed in")
     try:
         payload = jwt.decode(creds.credentials, SECRET_KEY, algorithms=[ALGORITHM])
     except jwt.PyJWTError:
         raise HTTPException(401, "Session expired, please sign in again")
-    user = session.get(Profile, str(payload.get("sub", "")))
+    try:
+        uid = int(payload["sub"])
+    except (KeyError, ValueError, TypeError):
+        raise HTTPException(401, "Invalid session token")
+    user = session.get(User, uid)
     if user is None:
         raise HTTPException(401, "Account not found")
-    if user.account_status in (AccountStatus.suspended, AccountStatus.deleted):
+    if user.account_status in ("suspended", "deleted"):
         raise HTTPException(403, "Account is not active")
+    if payload.get("tv", 1) != user.token_version:
+        raise HTTPException(401, "Session revoked, please sign in again")
     return user
 
 
-def require_moderator(user: Profile = Depends(current_user)) -> Profile:
-    if user.role not in (UserRole.moderator, UserRole.admin):
+def require_moderator(user: User = Depends(current_user)) -> User:
+    if user.role not in ("moderator", "admin"):
         raise HTTPException(403, "Moderator access required")
     return user
 
@@ -82,7 +87,7 @@ class RateLimiter:
         bucket.append(now)
 
 
-auth_rate_limiter = RateLimiter(max_requests=20, window_seconds=60)
+auth_rate_limiter = RateLimiter(max_requests=30, window_seconds=60)
 
 
 def rate_limit_auth(request: Request) -> None:

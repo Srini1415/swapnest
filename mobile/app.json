@@ -10,11 +10,17 @@
     "ios": {
       "icon": "./assets/expo.icon",
       "bundleIdentifier": "com.srini1415.swapnest",
+      "buildNumber": "1",
+      "supportsTablet": false,
       "infoPlist": {
-        "NSPhotoLibraryUsageDescription": "SwapNest uses your photos so you can attach pictures to local listings."
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSPhotoLibraryUsageDescription": "SwapNest uses your photo library so you can attach pictures to home and community listings.",
+        "NSCameraUsageDescription": "SwapNest uses your camera so you can take photos for your home or community listings.",
+        "NSLocationWhenInUseUsageDescription": "SwapNest optionally uses approximate location to show nearby Charlotte community posts."
       }
     },
     "android": {
+      "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#FAF7F2",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -42,7 +48,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "SwapNest uses your photos so you can attach pictures to local listings."
+          "photosPermission": "SwapNest uses your photo library so you can attach pictures to home and community listings."
         }
       ]
     ],

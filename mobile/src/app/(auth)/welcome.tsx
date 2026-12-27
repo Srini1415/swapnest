@@ -1,37 +1,38 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Button, Chip, Row, Txt, type IconName } from '@/components/ui';
+import { Button, Row, Txt, type IconName } from '@/components/ui';
 import { colors } from '@/lib/theme';
 
+const HERO = 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=1200&q=80';
+
 const POINTS: { icon: IconName; text: string }[] = [
-  { icon: 'hand-left-outline', text: 'Ask for or offer practical neighborhood help' },
-  { icon: 'gift-outline', text: 'Give items away, swap, or borrow household goods' },
-  { icon: 'shield-checkmark-outline', text: 'Free, no payments, consent-based trust signals' },
+  { icon: 'home-outline', text: 'List your home for the days you are away' },
+  { icon: 'sparkles-outline', text: 'Earn credits when members stay with you' },
+  { icon: 'airplane-outline', text: 'Spend them on a free stay anywhere' },
 ];
 
 export default function Welcome() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.tealDark }}>
-      <LinearGradient colors={[colors.teal, colors.tealDark, '#042621']} style={StyleSheet.absoluteFill} />
+      <Image source={{ uri: HERO }} style={StyleSheet.absoluteFill} contentFit="cover" />
+      <LinearGradient colors={['rgba(7,58,51,0.2)', 'rgba(7,58,51,0.55)', 'rgba(7,58,51,0.97)']} style={StyleSheet.absoluteFill} />
       <SafeAreaView style={styles.inner}>
-        <Row gap={10} style={{ justifyContent: 'space-between' }}>
-          <Row gap={10}>
-            <View style={styles.logo}>
-              <Ionicons name="swap-horizontal" size={22} color={colors.white} />
-            </View>
-            <Txt v="h2" color={colors.white}>
-              SwapNest
-            </Txt>
-          </Row>
-          <Chip label="Charlotte Pilot" tone="white" />
+        <Row gap={10}>
+          <View style={styles.logo}>
+            <Ionicons name="swap-horizontal" size={22} color={colors.white} />
+          </View>
+          <Txt v="h2" color={colors.white}>
+            SwapNest
+          </Txt>
         </Row>
         <View style={{ gap: 22 }}>
-          <Txt v="display" color={colors.white} style={{ fontSize: 36, lineHeight: 42 }}>
-            Share, exchange and help locally.
+          <Txt v="display" color={colors.white} style={{ fontSize: 38, lineHeight: 44 }}>
+            Your home is free while you travel. So is theirs.
           </Txt>
           <View style={{ gap: 12 }}>
             {POINTS.map((p) => (
@@ -46,8 +47,8 @@ export default function Welcome() {
             ))}
           </View>
           <View style={{ gap: 10, marginTop: 6 }}>
-            <Button title="Create account" icon="arrow-forward" onPress={() => router.push('/signup')} />
-            <Button title="Sign in" variant="outline" onPress={() => router.push('/login')} />
+            <Button title="Get started" icon="arrow-forward" onPress={() => router.push('/signup')} />
+            <Button title="I already have an account" variant="outline" onPress={() => router.push('/login')} />
           </View>
         </View>
       </SafeAreaView>

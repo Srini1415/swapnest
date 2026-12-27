@@ -32,6 +32,11 @@ def split_sql_statements(sql: str) -> list[str]:
 
 
 def run_migrations(target_engine=engine) -> list[str]:
+    if isinstance(target_engine, str):
+        from sqlalchemy import create_engine as _create_engine
+        from app.db import normalize_database_url as _norm
+
+        target_engine = _create_engine(_norm(target_engine))
     applied_now: list[str] = []
     with target_engine.begin() as conn:
         conn.execute(
