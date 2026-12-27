@@ -1,179 +1,266 @@
--- SwapNest Production MVP Foundation Schema (001_initial_schema.sql)
--- Compatible with PostgreSQL 15+ and SQLite 3.38+
+-- SwapNest Unified Schema Migration 001 (PostgreSQL & SQLite compatible)
+-- Preserves full home-exchange + credits tables and adds free community marketplace,
+-- private chat, safety/moderation, private media metadata, and account deletion.
 
-CREATE TABLE IF NOT EXISTS profiles (
-    id TEXT PRIMARY KEY,
+CREATE TABLE IF NOT EXISTS "user" (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
     email TEXT NOT NULL UNIQUE,
     password_hash TEXT NOT NULL,
-    display_name TEXT NOT NULL,
-    avatar_url TEXT,
     bio TEXT NOT NULL DEFAULT '',
-    city TEXT NOT NULL DEFAULT 'Charlotte, NC',
+    avatar_url TEXT NOT NULL DEFAULT '',
+    city TEXT NOT NULL DEFAULT '',
     zip_code TEXT NOT NULL DEFAULT '',
     neighborhood TEXT NOT NULL DEFAULT '',
-    rounded_lat REAL,
-    rounded_lng REAL,
-    account_status TEXT NOT NULL DEFAULT 'active' CHECK (account_status IN ('active', 'restricted', 'suspended', 'deleted')),
-    role TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('member', 'moderator', 'admin')),
-    is_adult_confirmed BOOLEAN NOT NULL DEFAULT FALSE,
+    rounded_lat DOUBLE PRECISION,
+    rounded_lng DOUBLE PRECISION,
+    credits INTEGER NOT NULL DEFAULT 300,
+    verified BOOLEAN NOT NULL DEFAULT FALSE,
+    account_status TEXT NOT NULL DEFAULT 'active',
+    role TEXT NOT NULL DEFAULT 'member',
+    token_version INTEGER NOT NULL DEFAULT 1,
+    is_adult_confirmed BOOLEAN NOT NULL DEFAULT TRUE,
     consent_terms_version TEXT NOT NULL DEFAULT '2026-12-v1',
-    consent_privacy_version TEXT NOT NULL DEFAULT '2026-12-v1',
     accepted_terms_at TIMESTAMP,
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-CREATE INDEX IF NOT EXISTS ix_profiles_city ON profiles(city);
-CREATE INDEX IF NOT EXISTS ix_profiles_zip_code ON profiles(zip_code);
-CREATE INDEX IF NOT EXISTS ix_profiles_status ON profiles(account_status);
 
-CREATE TABLE IF NOT EXISTS verification_signals (
-    id TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
-    signal_type TEXT NOT NULL CHECK (signal_type IN ('email_verified', 'phone_verified', 'linkedin_connected', 'identity_provider')),
-    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'verified', 'revoked', 'expired')),
-    issuer TEXT NOT NULL DEFAULT 'swapnest',
-    provider_ref TEXT,
-    verified_at TIMESTAMP,
-    expires_at TIMESTAMP,
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT uq_verification_user_signal UNIQUE (user_id, signal_type)
+CREATE TABLE IF NOT EXISTS home (
+    id INTEGER PRIMARY KEY,
+    owner_id INTEGER NOT NULL REFERENCES "user"(id),
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    city TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT '',
+    bedrooms INTEGER NOT NULL DEFAULT 1,
+    bathrooms INTEGER NOT NULL DEFAULT 1,
+    sleeps INTEGER NOT NULL DEFAULT 2,
+    credits_per_night INTEGER NOT NULL DEFAULT 40,
+    photos_json TEXT NOT NULL DEFAULT '[]',
+    amenities_json TEXT NOT NULL DEFAULT '[]',
+    house_rules_json TEXT NOT NULL DEFAULT '{}',
+    house_rules_note TEXT NOT NULL DEFAULT '',
+    car_included BOOLEAN NOT NULL DEFAULT FALSE,
+    pet_care BOOLEAN NOT NULL DEFAULT FALSE,
+    insured BOOLEAN NOT NULL DEFAULT FALSE,
+    active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-CREATE INDEX IF NOT EXISTS ix_verification_signals_user ON verification_signals(user_id);
 
-CREATE TABLE IF NOT EXISTS listings (
+CREATE TABLE IF NOT EXISTS availability (
+    id INTEGER PRIMARY KEY,
+    home_id INTEGER NOT NULL REFERENCES home(id),
+    start DATE NOT NULL,
+    "end" DATE NOT NULL,
+    min_nights INTEGER NOT NULL DEFAULT 2
+);
+
+CREATE TABLE IF NOT EXISTS wish (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES "user"(id),
+    city TEXT NOT NULL,
+    nights INTEGER NOT NULL DEFAULT 5,
+    earliest DATE NOT NULL,
+    latest DATE NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS swap (
+    id INTEGER PRIMARY KEY,
+    guest_id INTEGER NOT NULL REFERENCES "user"(id),
+    host_id INTEGER NOT NULL REFERENCES "user"(id),
+    home_id INTEGER NOT NULL REFERENCES home(id),
+    start DATE NOT NULL,
+    "end" DATE NOT NULL,
+    nights INTEGER NOT NULL,
+    credits INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    note TEXT NOT NULL DEFAULT '',
+    chain_id TEXT,
+    guest_signed BOOLEAN NOT NULL DEFAULT FALSE,
+    host_signed BOOLEAN NOT NULL DEFAULT FALSE,
+    checkin_done BOOLEAN NOT NULL DEFAULT FALSE,
+    checkout_done BOOLEAN NOT NULL DEFAULT FALSE,
+    cancelled_by INTEGER,
+    refund INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS message (
+    id INTEGER PRIMARY KEY,
+    swap_id INTEGER NOT NULL REFERENCES swap(id),
+    sender_id INTEGER NOT NULL REFERENCES "user"(id),
+    body TEXT NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS review (
+    id INTEGER PRIMARY KEY,
+    swap_id INTEGER NOT NULL REFERENCES swap(id),
+    author_id INTEGER NOT NULL REFERENCES "user"(id),
+    target_user_id INTEGER NOT NULL REFERENCES "user"(id),
+    home_id INTEGER REFERENCES home(id),
+    rating INTEGER NOT NULL,
+    body TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS circle (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    private BOOLEAN NOT NULL DEFAULT FALSE,
+    join_code TEXT NOT NULL DEFAULT '',
+    created_by INTEGER NOT NULL REFERENCES "user"(id)
+);
+
+CREATE TABLE IF NOT EXISTS circlemember (
+    circle_id INTEGER NOT NULL REFERENCES circle(id),
+    user_id INTEGER NOT NULL REFERENCES "user"(id),
+    PRIMARY KEY (circle_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS credittxn (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES "user"(id),
+    amount INTEGER NOT NULL,
+    reason TEXT NOT NULL,
+    swap_id INTEGER,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS report (
+    id INTEGER PRIMARY KEY,
+    swap_id INTEGER NOT NULL REFERENCES swap(id),
+    reporter_id INTEGER NOT NULL REFERENCES "user"(id),
+    kind TEXT NOT NULL,
+    description TEXT NOT NULL,
+    amount_claimed INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'open',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS community_listings (
     id TEXT PRIMARY KEY,
-    owner_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
-    listing_type TEXT NOT NULL CHECK (listing_type IN ('help_request', 'help_offer', 'giveaway', 'swap', 'borrow', 'lend')),
-    category TEXT NOT NULL,
+    owner_id INTEGER NOT NULL REFERENCES "user"(id),
+    listing_type TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT 'general',
     title TEXT NOT NULL,
     description TEXT NOT NULL,
     city TEXT NOT NULL DEFAULT 'Charlotte, NC',
     zip_code TEXT NOT NULL DEFAULT '',
     neighborhood TEXT NOT NULL DEFAULT '',
-    rounded_lat REAL,
-    rounded_lng REAL,
-    available_from TIMESTAMP,
-    available_until TIMESTAMP,
-    expires_at TIMESTAMP,
+    rounded_lat DOUBLE PRECISION,
+    rounded_lng DOUBLE PRECISION,
+    schedule_note TEXT NOT NULL DEFAULT '',
     duration_minutes INTEGER,
-    help_capacity INTEGER NOT NULL DEFAULT 1 CHECK (help_capacity >= 1 AND help_capacity <= 20),
+    help_capacity INTEGER NOT NULL DEFAULT 1,
     offered_item TEXT,
     desired_item TEXT,
-    moderation_state TEXT NOT NULL DEFAULT 'approved' CHECK (moderation_state IN ('pending', 'approved', 'rejected')),
-    lifecycle_status TEXT NOT NULL DEFAULT 'open' CHECK (lifecycle_status IN ('open', 'partially_matched', 'matched', 'completed', 'canceled', 'expired')),
+    photos_json TEXT NOT NULL DEFAULT '[]',
+    moderation_state TEXT NOT NULL DEFAULT 'approved',
+    lifecycle_status TEXT NOT NULL DEFAULT 'open',
+    idempotency_key TEXT,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-CREATE INDEX IF NOT EXISTS ix_listings_owner ON listings(owner_id);
-CREATE INDEX IF NOT EXISTS ix_listings_feed ON listings(city, moderation_state, lifecycle_status, listing_type);
 
-CREATE TABLE IF NOT EXISTS listing_images (
+CREATE TABLE IF NOT EXISTS community_offers (
     id TEXT PRIMARY KEY,
-    listing_id TEXT NOT NULL REFERENCES listings(id) ON DELETE CASCADE,
-    object_path TEXT NOT NULL,
-    mime_type TEXT NOT NULL,
-    size_bytes INTEGER NOT NULL CHECK (size_bytes > 0),
-    moderation_state TEXT NOT NULL DEFAULT 'pending' CHECK (moderation_state IN ('pending', 'approved', 'rejected')),
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-CREATE INDEX IF NOT EXISTS ix_listing_images_listing ON listing_images(listing_id);
-
-CREATE TABLE IF NOT EXISTS offers (
-    id TEXT PRIMARY KEY,
-    listing_id TEXT NOT NULL REFERENCES listings(id) ON DELETE CASCADE,
-    requester_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    listing_id TEXT NOT NULL REFERENCES community_listings(id),
+    requester_id INTEGER NOT NULL REFERENCES "user"(id),
     message TEXT NOT NULL DEFAULT '',
     proposed_schedule TEXT,
     proposed_item TEXT,
-    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'accepted', 'declined', 'withdrawn', 'completed', 'canceled')),
+    status TEXT NOT NULL DEFAULT 'pending',
     accepted_at TIMESTAMP,
     owner_confirmed_at TIMESTAMP,
     requester_confirmed_at TIMESTAMP,
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-CREATE INDEX IF NOT EXISTS ix_offers_listing ON offers(listing_id, status);
-CREATE INDEX IF NOT EXISTS ix_offers_requester ON offers(requester_id, status);
-
-CREATE TABLE IF NOT EXISTS conversations (
-    id TEXT PRIMARY KEY,
-    listing_id TEXT NOT NULL REFERENCES listings(id) ON DELETE CASCADE,
-    offer_id TEXT REFERENCES offers(id) ON DELETE SET NULL,
+    returned_at TIMESTAMP,
+    idempotency_key TEXT,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE TABLE IF NOT EXISTS conversation_participants (
+CREATE TABLE IF NOT EXISTS community_messages (
     id TEXT PRIMARY KEY,
-    conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
-    user_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT uq_conv_participant UNIQUE (conversation_id, user_id)
-);
-
-CREATE TABLE IF NOT EXISTS messages (
-    id TEXT PRIMARY KEY,
-    conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
-    sender_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    offer_id TEXT NOT NULL REFERENCES community_offers(id),
+    sender_id INTEGER NOT NULL REFERENCES "user"(id),
     body TEXT NOT NULL,
-    moderation_state TEXT NOT NULL DEFAULT 'approved' CHECK (moderation_state IN ('pending', 'approved', 'rejected')),
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-CREATE INDEX IF NOT EXISTS ix_messages_conv_time ON messages(conversation_id, created_at);
 
-CREATE TABLE IF NOT EXISTS reviews (
+CREATE TABLE IF NOT EXISTS community_reviews (
     id TEXT PRIMARY KEY,
-    offer_id TEXT NOT NULL REFERENCES offers(id) ON DELETE CASCADE,
-    reviewer_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
-    recipient_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
-    rating INTEGER NOT NULL CHECK (rating >= 1 AND rating <= 5),
+    offer_id TEXT NOT NULL REFERENCES community_offers(id),
+    reviewer_id INTEGER NOT NULL REFERENCES "user"(id),
+    recipient_id INTEGER NOT NULL REFERENCES "user"(id),
+    rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
     body TEXT NOT NULL DEFAULT '',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT uq_review_offer_reviewer UNIQUE (offer_id, reviewer_id),
-    CONSTRAINT ck_review_no_self CHECK (reviewer_id <> recipient_id)
+    UNIQUE (offer_id, reviewer_id)
 );
 
-CREATE TABLE IF NOT EXISTS reports (
+CREATE TABLE IF NOT EXISTS media_objects (
     id TEXT PRIMARY KEY,
-    reporter_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+    owner_id INTEGER NOT NULL REFERENCES "user"(id),
+    scope TEXT NOT NULL DEFAULT 'general',
+    object_path TEXT NOT NULL UNIQUE,
+    mime_type TEXT NOT NULL,
+    size_bytes INTEGER NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS verification_signals (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES "user"(id),
+    signal_type TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    issuer TEXT NOT NULL DEFAULT 'swapnest',
+    verified_at TIMESTAMP,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (user_id, signal_type)
+);
+
+CREATE TABLE IF NOT EXISTS user_blocks (
+    id TEXT PRIMARY KEY,
+    blocker_id INTEGER NOT NULL REFERENCES "user"(id),
+    blocked_id INTEGER NOT NULL REFERENCES "user"(id),
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (blocker_id, blocked_id)
+);
+
+CREATE TABLE IF NOT EXISTS community_reports (
+    id TEXT PRIMARY KEY,
+    reporter_id INTEGER NOT NULL REFERENCES "user"(id),
     resource_type TEXT NOT NULL,
     resource_id TEXT NOT NULL,
     reason TEXT NOT NULL,
     details TEXT NOT NULL DEFAULT '',
-    status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'in_review', 'resolved', 'dismissed')),
-    assignee_id TEXT REFERENCES profiles(id) ON DELETE SET NULL,
+    status TEXT NOT NULL DEFAULT 'open',
+    assignee_id INTEGER REFERENCES "user"(id),
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-CREATE INDEX IF NOT EXISTS ix_reports_status ON reports(status);
-
-CREATE TABLE IF NOT EXISTS blocks (
-    id TEXT PRIMARY KEY,
-    blocker_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
-    blocked_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT uq_block_pair UNIQUE (blocker_id, blocked_id),
-    CONSTRAINT ck_block_no_self CHECK (blocker_id <> blocked_id)
 );
 
 CREATE TABLE IF NOT EXISTS audit_events (
     id TEXT PRIMARY KEY,
-    actor_id TEXT,
+    actor_id INTEGER,
     action TEXT NOT NULL,
     target_type TEXT NOT NULL,
     target_id TEXT NOT NULL,
     metadata_json TEXT NOT NULL DEFAULT '{}',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-CREATE INDEX IF NOT EXISTS ix_audit_events_time ON audit_events(created_at);
 
 CREATE TABLE IF NOT EXISTS deletion_requests (
     id TEXT PRIMARY KEY,
-    user_id TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
-    status TEXT NOT NULL DEFAULT 'requested' CHECK (status IN ('requested', 'processing', 'completed', 'canceled')),
+    user_id INTEGER NOT NULL REFERENCES "user"(id),
+    status TEXT NOT NULL DEFAULT 'requested',
     reason TEXT NOT NULL DEFAULT '',
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-CREATE INDEX IF NOT EXISTS ix_deletion_requests_user ON deletion_requests(user_id);
+
+CREATE INDEX IF NOT EXISTS idx_comm_listings_city ON community_listings(city, zip_code, listing_type);
+CREATE INDEX IF NOT EXISTS idx_comm_offers_listing ON community_offers(listing_id, status);
+CREATE INDEX IF NOT EXISTS idx_comm_messages_offer ON community_messages(offer_id, created_at);

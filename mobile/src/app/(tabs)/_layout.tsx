@@ -11,10 +11,11 @@ import { colors, shadow } from '@/lib/theme';
 type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
 
 const TABS: Record<string, { label: string; icon: IconName; active: IconName }> = {
-  index: { label: 'Explore', icon: 'compass-outline', active: 'compass' },
-  activity: { label: 'My Activity', icon: 'list-outline', active: 'list' },
-  post: { label: 'Post', icon: 'add-circle-outline', active: 'add-circle' },
-  messages: { label: 'Messages', icon: 'chatbubbles-outline', active: 'chatbubbles' },
+  index: { label: 'Homes', icon: 'compass-outline', active: 'compass' },
+  community: { label: 'Community', icon: 'heart-outline', active: 'heart' },
+  matches: { label: 'Matches', icon: 'git-network-outline', active: 'git-network' },
+  swaps: { label: 'Swaps', icon: 'chatbubbles-outline', active: 'chatbubbles' },
+  circles: { label: 'Circles', icon: 'people-circle-outline', active: 'people-circle' },
   profile: { label: 'Profile', icon: 'person-outline', active: 'person' },
 };
 
@@ -38,7 +39,7 @@ function TabBar({ state, navigateToTab }: TabBarProps) {
                 if (!focused) navigateToTab(route.key);
               }}
               style={[styles.item, focused && styles.itemActive]}>
-              <Ionicons name={focused ? tab.active : tab.icon} size={21} color={focused ? colors.white : colors.muted} />
+              <Ionicons name={focused ? tab.active : tab.icon} size={20} color={focused ? colors.white : colors.muted} />
               {focused && (
                 <Txt v="label" color={colors.white} numberOfLines={1}>
                   {tab.label}
@@ -56,21 +57,22 @@ export default function TabsLayout() {
   return (
     <Tabs tabBar={(props) => <TabBar {...props} />} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: colors.bg } }}>
       <Tabs.Screen name="index" />
-      <Tabs.Screen name="activity" />
-      <Tabs.Screen name="post" />
-      <Tabs.Screen name="messages" />
+      <Tabs.Screen name="community" />
+      <Tabs.Screen name="matches" />
+      <Tabs.Screen name="swaps" />
+      <Tabs.Screen name="circles" />
       <Tabs.Screen name="profile" />
     </Tabs>
   );
 }
 
 const styles = StyleSheet.create({
-  wrap: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center', paddingHorizontal: 14 },
+  wrap: { position: 'absolute', left: 0, right: 0, bottom: 0, alignItems: 'center', paddingHorizontal: 10 },
   bar: {
     flexDirection: 'row',
     backgroundColor: colors.card,
     borderRadius: 999,
-    padding: 6,
+    padding: 5,
     gap: 2,
     width: '100%',
     maxWidth: 560,
@@ -78,6 +80,6 @@ const styles = StyleSheet.create({
     ...shadow,
     shadowOpacity: 0.14,
   },
-  item: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 46, borderRadius: 999, paddingHorizontal: 12 },
+  item: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, height: 44, borderRadius: 999, paddingHorizontal: 10 },
   itemActive: { backgroundColor: colors.teal, flexGrow: 1 },
 });

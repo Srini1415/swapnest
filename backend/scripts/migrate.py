@@ -32,6 +32,11 @@ def split_sql_statements(sql: str) -> list[str]:
 
 
 def run_migrations(target_engine=engine) -> list[str]:
+    if isinstance(target_engine, str):
+        from sqlalchemy import create_engine as _create_engine
+        from app.db import normalize_database_url as _norm
+
+        target_engine = _create_engine(_norm(target_engine))
     applied_now: list[str] = []
     with target_engine.begin() as conn:
         conn.execute(
@@ -51,7 +56,10 @@ def run_migrations(target_engine=engine) -> list[str]:
             version = sql_file.name
             if version in already_applied:
                 continue
-            for stmt in split_sql_statements(sql_file.read_text(encoding="utf-8")):
+            sql = sql_file.read_text(encoding="utf-8")
+            if target_engine.dialect.name == "postgresql":
+                sql = sql.replace("INTEGER PRIMARY KEY", "SERIAL PRIMARY KEY")
+            for stmt in split_sql_statements(sql):
                 conn.execute(text(stmt))
             conn.execute(
                 text("INSERT INTO schema_migrations (version) VALUES (:version)"),

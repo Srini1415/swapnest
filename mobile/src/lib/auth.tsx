@@ -2,36 +2,25 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { api, setToken, setUnauthorizedHandler } from './api';
-import type { ProfilePrivate } from './types';
+import type { Me } from './types';
 
 const KEY = 'swapnest.token';
 
-export type SignupPayload = {
-  display_name: string;
-  email: string;
-  password: string;
-  city: string;
-  zip_code: string;
-  neighborhood: string;
-  accept_terms: boolean;
-  is_adult: boolean;
-};
-
 type AuthState = {
   ready: boolean;
-  user: ProfilePrivate | null;
+  user: Me | null;
   login: (email: string, password: string) => Promise<void>;
-  signup: (data: SignupPayload) => Promise<void>;
+  signup: (data: { name: string; email: string; password: string; city: string; accept_terms: boolean }) => Promise<void>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
-  setUser: (u: ProfilePrivate) => void;
+  setUser: (u: Me) => void;
 };
 
 const AuthContext = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
-  const [user, setUser] = useState<ProfilePrivate | null>(null);
+  const [user, setUser] = useState<Me | null>(null);
 
   const logout = useCallback(async () => {
     setToken(null);
@@ -46,7 +35,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (saved) {
         setToken(saved);
         try {
-          setUser(await api.get<ProfilePrivate>('/me'));
+          setUser(await api.get<Me>('/me'));
         } catch {
           setToken(null);
         }
@@ -56,7 +45,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => setUnauthorizedHandler(null);
   }, [logout]);
 
-  const finish = useCallback(async (res: { token: string; user: ProfilePrivate }) => {
+  const finish = useCallback(async (res: { token: string; user: Me }) => {
     setToken(res.token);
     await AsyncStorage.setItem(KEY, res.token);
     setUser(res.user);
@@ -70,7 +59,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       logout,
       login: async (email, password) => finish(await api.post('/auth/login', { email, password })),
       signup: async (data) => finish(await api.post('/auth/signup', data)),
-      refresh: async () => setUser(await api.get<ProfilePrivate>('/me')),
+      refresh: async () => setUser(await api.get<Me>('/me')),
     }),
     [ready, user, logout, finish],
   );
@@ -84,7 +73,7 @@ export function useAuth(): AuthState {
   return ctx;
 }
 
-export function useMe(): ProfilePrivate {
+export function useMe(): Me {
   const { user } = useAuth();
   if (!user) throw new Error('Not signed in');
   return user;

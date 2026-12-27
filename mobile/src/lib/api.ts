@@ -2,9 +2,18 @@ import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
 function defaultBaseUrl(): string {
-  if (process.env.EXPO_PUBLIC_API_URL) return process.env.EXPO_PUBLIC_API_URL.replace(/\/$/, '');
+  const configured = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/$/, '');
+  if (configured) {
+    if (!__DEV__ && /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(configured)) {
+      throw new Error('Production builds must not target localhost or 127.0.0.1');
+    }
+    return configured;
+  }
   if (Platform.OS === 'web' && typeof window !== 'undefined') {
-    return `${window.location.protocol}//${window.location.hostname}:8000`;
+    if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+      return `${window.location.protocol}//${window.location.hostname}:8000`;
+    }
+    return window.location.origin;
   }
   const host = Constants.expoConfig?.hostUri?.split(':')[0];
   return `http://${host ?? 'localhost'}:8000`;
@@ -61,6 +70,32 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     throw new ApiError(res.status, detailMessage(data?.detail));
   }
   return data as T;
+}
+
+export async function uploadImage(
+  fileUri: string,
+  mimeType: string,
+  scope: 'avatar' | 'listing' | 'general' = 'listing',
+  listingId?: string,
+): Promise<{ object_path: string; signed_url: string; mime_type: string; size_bytes: number }> {
+  const form = new FormData();
+  if (Platform.OS === 'web') {
+    const blob = await (await fetch(fileUri)).blob();
+    form.append('file', blob, 'upload.jpg');
+  } else {
+    form.append('file', { uri: fileUri, name: 'upload.jpg', type: mimeType || 'image/jpeg' } as unknown as Blob);
+  }
+  form.append('scope', scope);
+  if (listingId) form.append('listing_id', listingId);
+
+  const res = await fetch(`${API_URL}/media/upload`, {
+    method: 'POST',
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: form,
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiError(res.status, detailMessage(data?.detail));
+  return data;
 }
 
 export const api = {

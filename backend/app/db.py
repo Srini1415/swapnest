@@ -14,7 +14,16 @@ def normalize_database_url(raw_url: str) -> str:
     return url
 
 
-DATABASE_URL = normalize_database_url(os.getenv("DATABASE_URL", "sqlite:///./swapnest.db"))
+APP_ENV = os.getenv("APP_ENV", "development").strip().lower()
+RAW_DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+
+if APP_ENV in ("staging", "production"):
+    if not RAW_DATABASE_URL or RAW_DATABASE_URL.startswith("sqlite"):
+        raise RuntimeError(
+            f"APP_ENV={APP_ENV} requires a PostgreSQL DATABASE_URL; SQLite fallback is forbidden."
+        )
+
+DATABASE_URL = normalize_database_url(RAW_DATABASE_URL or "sqlite:///./swapnest.db")
 IS_SQLITE = DATABASE_URL.startswith("sqlite")
 
 if IS_SQLITE:
