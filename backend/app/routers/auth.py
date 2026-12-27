@@ -337,7 +337,6 @@ def my_credits(user: User = Depends(current_user), session: Session = Depends(ge
 
 def _execute_account_deletion(session: Session, user: User, reason: str) -> DeletionRequest:
     media_rows = session.exec(select(MediaObject).where(MediaObject.owner_id == user.id)).all()
-    media_paths = [m.object_path for m in media_rows]
 
     # Cancel pending swaps AND any chain_proposed chains BEFORE touching Home rows
     # (matches _atomic_commit_chain's Swap -> Home -> User lock order to prevent deadlocks).
@@ -373,12 +372,10 @@ def _execute_account_deletion(session: Session, user: User, reason: str) -> Dele
         h.active = False
         session.add(h)
 
-    for m in media_rows:
-        session.delete(m)
-
+    # Keep MediaObject rows and mark deletion 'processing' until binaries are confirmed removed
     req = DeletionRequest(
         user_id=user.id,
-        status="completed",
+        status="processing" if media_rows else "completed",
         reason=reason.strip(),
     )
     session.add(req)
@@ -415,20 +412,21 @@ def _execute_account_deletion(session: Session, user: User, reason: str) -> Dele
     session.commit()
     session.refresh(req)
 
-    # Delete stored media binaries only after DB commit succeeds
-    if media_paths:
+    # Delete stored media binaries after DB commit; remove each MediaObject row only once its binary is deleted
+    if media_rows:
         storage = get_storage_client()
         media_failed = False
-        for path in media_paths:
+        for m in media_rows:
             try:
-                storage.delete(path)
+                storage.delete(m.object_path)
+                session.delete(m)
             except Exception:
                 media_failed = True
-        if media_failed:
-            req.status = "processing"
+        if not media_failed:
+            req.status = "completed"
             session.add(req)
-            session.commit()
-            session.refresh(req)
+        session.commit()
+        session.refresh(req)
     return req
 
 
