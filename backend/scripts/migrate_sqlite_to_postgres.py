@@ -41,6 +41,7 @@ TABLE_ORDER = [
     "community_reports",
     "audit_events",
     "deletion_requests",
+    "auth_tokens",
 ]
 
 

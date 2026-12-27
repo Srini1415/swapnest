@@ -43,6 +43,25 @@ class DeletionRequestIn(BaseModel):
     confirm_password: Optional[str] = None
 
 
+class TokenConfirmIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    token: str = Field(min_length=16, max_length=256)
+
+
+class PasswordResetRequestIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: str = Field(min_length=3, max_length=200)
+
+
+class PasswordResetConfirmIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    token: str = Field(min_length=16, max_length=256)
+    new_password: str = Field(min_length=8, max_length=200)
+
+
 # ---------- Home-Exchange Schemas (preserved) ----------
 
 

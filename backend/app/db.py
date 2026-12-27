@@ -43,7 +43,7 @@ else:
 
 
 def db_backend_name() -> str:
-    return "sqlite" if IS_SQLITE else "postgresql"
+    return engine.dialect.name
 
 
 def check_db_health() -> bool:

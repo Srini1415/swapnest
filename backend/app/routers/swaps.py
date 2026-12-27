@@ -1,3 +1,5 @@
+import os
+import threading
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -13,6 +15,11 @@ from ..security import current_user
 from ..serializers import swap_out
 
 router = APIRouter(tags=["swaps"])
+_CHAIN_LOCK = threading.Lock()
+
+
+def _chains_enabled() -> bool:
+    return os.getenv("ENABLE_CHAIN_SWAPS", "1").strip().lower() not in ("0", "false", "no", "off")
 
 
 def _move_credits(session: Session, user_id: int, amount: int, reason: str, swap_id: int) -> None:
@@ -128,6 +135,8 @@ def accept(swap_id: int, user: User = Depends(current_user), session: Session = 
     if _is_blocked_pair(session, swap.guest_id, swap.host_id):
         raise HTTPException(403, "Interaction is blocked")
     _require(user.id == swap.host_id, "Only the host can accept", 403)
+    if swap.status == "chain_proposed":
+        raise HTTPException(400, "Chain swaps require all members to consent via /chains/{chain_id}/consent")
     _require(swap.status == "pending", "This request is no longer pending")
     _require(matching.is_available(session, swap.home_id, swap.start, swap.end), "Those dates were already booked")
     guest = session.get(User, swap.guest_id)
@@ -280,19 +289,132 @@ def report(swap_id: int, data: ReportIn, user: User = Depends(current_user), ses
 
 @router.post("/chains/propose")
 def propose_chain(data: ChainProposeIn, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    if not _chains_enabled():
+        raise HTTPException(503, "Multi-party chain swaps are currently disabled")
     _require(2 <= len(data.steps) <= matching.MAX_CHAIN, "A chain needs 2 to 4 members")
     _require(data.steps[0].guest_id == user.id, "You must be the first traveller in your chain")
     chain_id = uuid.uuid4().hex[:12]
-    created = []
+    created: list[Swap] = []
+    credits_needed: dict[int, int] = {}
     for step in data.steps:
         home = session.get(Home, step.home_id)
         guest = session.get(User, step.guest_id)
         _require(home is not None and guest is not None, "Chain member not found", 404)
-        created.append(_new_swap(session, guest, home, step.start, step.end, data.note, chain_id))
+        swap = _new_swap(session, guest, home, step.start, step.end, data.note, chain_id)
+        swap.status = "chain_proposed"
+        swap.guest_signed = swap.guest_id == user.id
+        swap.host_signed = swap.host_id == user.id
+        credits_needed[guest.id] = credits_needed.get(guest.id, 0) + swap.credits
+        created.append(swap)
     hosts = [s.host_id for s in created]
     guests = [s.guest_id for s in created]
+    _require(len(set(guests)) == len(guests), "Each traveller in a chain must be unique")
     _require(sorted(hosts) == sorted(guests), "Every traveller in a chain must also host")
+    for uid, needed in credits_needed.items():
+        member = session.get(User, uid)
+        _require(member.credits >= needed, f"{member.name} needs {needed} credits to join this chain")
     session.commit()
     for s in created:
         session.refresh(s)
-    return {"chain_id": chain_id, "swaps": [swap_out(session, s, user.id) for s in created]}
+    return {
+        "chain_id": chain_id,
+        "status": "chain_proposed",
+        "awaiting_consent_from": sorted(
+            {s.guest_id for s in created if not s.guest_signed} | {s.host_id for s in created if not s.host_signed}
+        ),
+        "swaps": [swap_out(session, s, user.id) for s in created],
+    }
+
+
+def _atomic_commit_chain(session: Session, chain_id: str, user_id: int) -> dict:
+    is_pg = session.bind is not None and session.bind.dialect.name == "postgresql"
+    stmt = select(Swap).where(Swap.chain_id == chain_id).order_by(Swap.id)
+    if is_pg:
+        stmt = stmt.with_for_update()
+    chain = session.exec(stmt).all()
+    if not chain:
+        raise HTTPException(404, "Chain not found")
+    participants = {s.guest_id for s in chain} | {s.host_id for s in chain}
+    if user_id not in participants:
+        raise HTTPException(403, "Only chain members can consent")
+    _require(all(s.status == "chain_proposed" for s in chain), "This chain is no longer awaiting consent")
+
+    for s in chain:
+        if _is_blocked_pair(session, s.guest_id, s.host_id):
+            raise HTTPException(403, "Interaction is blocked")
+        if s.guest_id == user_id:
+            s.guest_signed = True
+        if s.host_id == user_id:
+            s.host_signed = True
+        session.add(s)
+
+    all_consented = all(s.guest_signed and s.host_signed for s in chain)
+    if all_consented:
+        # Lock participant user rows on PostgreSQL and verify availability + credits atomically
+        user_ids = sorted(participants)
+        u_stmt = select(User).where(User.id.in_(user_ids)).order_by(User.id)
+        if is_pg:
+            u_stmt = u_stmt.with_for_update()
+        users_by_id = {u.id: u for u in session.exec(u_stmt).all()}
+
+        credits_needed: dict[int, int] = {}
+        for s in chain:
+            if not matching.is_available(session, s.home_id, s.start, s.end):
+                session.rollback()
+                raise HTTPException(409, "One or more dates in this chain were already booked")
+            credits_needed[s.guest_id] = credits_needed.get(s.guest_id, 0) + s.credits
+
+        for uid, needed in credits_needed.items():
+            member = users_by_id[uid]
+            if member.credits < needed:
+                session.rollback()
+                raise HTTPException(409, f"{member.name} no longer has enough credits for this chain")
+
+        for s in chain:
+            s.status = "accepted"
+            _move_credits(session, s.guest_id, -s.credits, f"Held for chain swap #{s.id}", s.id)
+            session.add(s)
+
+    session.commit()
+    for s in chain:
+        session.refresh(s)
+    return {
+        "chain_id": chain_id,
+        "status": "accepted" if all_consented else "chain_proposed",
+        "awaiting_consent_from": []
+        if all_consented
+        else sorted(
+            {s.guest_id for s in chain if not s.guest_signed} | {s.host_id for s in chain if not s.host_signed}
+        ),
+        "swaps": [swap_out(session, s, user_id) for s in chain],
+    }
+
+
+@router.post("/chains/{chain_id}/consent")
+def consent_chain(chain_id: str, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    if not _chains_enabled():
+        raise HTTPException(503, "Multi-party chain swaps are currently disabled")
+    is_pg = session.bind is not None and session.bind.dialect.name == "postgresql"
+    if is_pg:
+        return _atomic_commit_chain(session, chain_id, user.id)
+    with _CHAIN_LOCK:
+        session.rollback()
+        return _atomic_commit_chain(session, chain_id, user.id)
+
+
+@router.post("/chains/{chain_id}/decline")
+def decline_chain(chain_id: str, user: User = Depends(current_user), session: Session = Depends(get_session)):
+    if not _chains_enabled():
+        raise HTTPException(503, "Multi-party chain swaps are currently disabled")
+    chain = session.exec(select(Swap).where(Swap.chain_id == chain_id).order_by(Swap.id)).all()
+    if not chain:
+        raise HTTPException(404, "Chain not found")
+    participants = {s.guest_id for s in chain} | {s.host_id for s in chain}
+    if user.id not in participants:
+        raise HTTPException(403, "Only chain members can decline")
+    _require(all(s.status == "chain_proposed" for s in chain), "This chain is no longer awaiting consent")
+    for s in chain:
+        s.status = "declined"
+        session.add(s)
+    session.commit()
+    return {"chain_id": chain_id, "status": "declined", "swaps": [swap_out(session, s, user.id) for s in chain]}

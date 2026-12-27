@@ -19,10 +19,60 @@ jobs:
           python-version: '3.11'
       - run: pip install -r requirements-dev.txt
       - run: pytest -q
-      - name: Verify SQL migration runner
+      - name: Verify SQL migration runner (SQLite)
         run: DATABASE_URL=sqlite:///./ci_check.db python scripts/migrate.py && rm -f ci_check.db
-      - name: Verify backup & restore scripts syntax
-        run: bash -n scripts/backup.sh scripts/restore.sh
+      - name: Verify backup.sh syntax
+        run: bash -n scripts/backup.sh
+      - name: Verify restore.sh syntax
+        run: bash -n scripts/restore.sh
+      - name: Verify backup_media.sh syntax
+        run: bash -n scripts/backup_media.sh
+      - name: Verify restore_media.sh syntax
+        run: bash -n scripts/restore_media.sh
+      - name: Validate Render & deployment env templates
+        run: python scripts/validate_deploy_env.py
+
+  postgres-integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: swapnest
+          POSTGRES_PASSWORD: swapnest_ci_password
+          POSTGRES_DB: swapnest
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      TEST_POSTGRES_URL: postgresql://swapnest:swapnest_ci_password@127.0.0.1:5432/swapnest
+      DATABASE_URL: postgresql://swapnest:swapnest_ci_password@127.0.0.1:5432/swapnest
+      DB_SSL_DISABLE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install PostgreSQL 16 client tools
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - run: pip install -r requirements-dev.txt
+      - name: Run real PostgreSQL integration, migration, concurrency & media backup suite
+        run: pytest -v tests/test_postgres_integration.py
+      - name: Execute PostgreSQL backup & restore drill with disposable data
+        run: |
+          mkdir -p /tmp/pg_drill
+          BACKUP_DIR=/tmp/pg_drill bash scripts/backup.sh
+          DUMP_FILE=$(ls /tmp/pg_drill/swapnest_db_*.dump | head -n1)
+          psql "$DATABASE_URL" -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
+          bash scripts/restore.sh "$DUMP_FILE"
+          bash scripts/restore.sh "$DUMP_FILE"
 
   mobile:
     runs-on: ubuntu-latest
@@ -37,6 +87,8 @@ jobs:
           cache: 'npm'
           cache-dependency-path: mobile/package-lock.json
       - run: npm ci
+      - name: Security audit (zero moderate/high/critical vulnerabilities)
+        run: npm audit --audit-level=moderate
       - run: npx tsc --noEmit
       - run: npx expo lint
       - run: npx expo-doctor

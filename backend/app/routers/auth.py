@@ -1,4 +1,8 @@
+import hashlib
 import json
+import os
+import secrets
+from datetime import timedelta
 
 from fastapi import APIRouter, Depends, Form, HTTPException
 from fastapi.responses import HTMLResponse
@@ -6,8 +10,10 @@ from sqlalchemy import or_, update
 from sqlmodel import Session, select
 
 from ..db import get_session
+from ..mailer import send_email, smtp_configured
 from ..models import (
     AuditEvent,
+    AuthToken,
     CommunityListing,
     CreditTxn,
     DeletionRequest,
@@ -21,7 +27,15 @@ from ..models import (
     utcnow,
 )
 from ..policies import POLICIES
-from ..schemas import DeletionRequestIn, LoginIn, ProfileIn, SignupIn
+from ..schemas import (
+    DeletionRequestIn,
+    LoginIn,
+    PasswordResetConfirmIn,
+    PasswordResetRequestIn,
+    ProfileIn,
+    SignupIn,
+    TokenConfirmIn,
+)
 from ..security import (
     create_token,
     current_user,
@@ -114,6 +128,147 @@ def logout_all(user: User = Depends(current_user), session: Session = Depends(ge
     session.add(AuditEvent(actor_id=user.id, action="auth.logout_all", target_type="user", target_id=str(user.id)))
     session.commit()
     return {"ok": True}
+
+
+def _hash_token(raw_token: str) -> str:
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
+def _issue_auth_token(session: Session, user_id: int, purpose: str, ttl_hours: int) -> str:
+    now = utcnow()
+    session.exec(
+        update(AuthToken)
+        .where(AuthToken.user_id == user_id, AuthToken.purpose == purpose, AuthToken.used_at.is_(None))
+        .values(used_at=now)
+    )
+    raw = secrets.token_urlsafe(32)
+    session.add(
+        AuthToken(
+            user_id=user_id,
+            token_hash=_hash_token(raw),
+            purpose=purpose,
+            expires_at=now + timedelta(hours=ttl_hours),
+        )
+    )
+    session.commit()
+    return raw
+
+
+def _consume_auth_token(session: Session, raw_token: str, purpose: str) -> AuthToken:
+    tok = session.exec(
+        select(AuthToken).where(
+            AuthToken.token_hash == _hash_token(raw_token),
+            AuthToken.purpose == purpose,
+        )
+    ).first()
+    now = utcnow()
+    if not tok or tok.used_at is not None:
+        raise HTTPException(400, "Invalid or already used token")
+    exp = tok.expires_at
+    if exp.tzinfo is None:
+        exp = exp.replace(tzinfo=now.tzinfo)
+    if exp <= now:
+        raise HTTPException(400, "Token has expired")
+    tok.used_at = now
+    session.add(tok)
+    return tok
+
+
+@router.post("/auth/email-verification/request", dependencies=[Depends(rate_limit_auth)])
+def request_email_verification(user: User = Depends(current_user), session: Session = Depends(get_session)):
+    raw_token = _issue_auth_token(session, user.id, "email_verify", ttl_hours=24)
+    base_url = os.getenv("PUBLIC_WEB_URL", "https://swapnest-web-staging.onrender.com").rstrip("/")
+    sent = send_email(
+        to_email=user.email,
+        subject="Verify your SwapNest email address",
+        body_text=(
+            f"Hi {user.name},\n\n"
+            f"Confirm your email address by submitting this verification code in SwapNest:\n"
+            f"{raw_token}\n\n"
+            f"Or open: {base_url}/verify-email?token={raw_token}\n\n"
+            "This link expires in 24 hours."
+        ),
+    )
+    return {
+        "ok": True,
+        "delivery": "sent" if sent else "provider_unconfigured",
+        "provider_configured": smtp_configured(),
+    }
+
+
+@router.post("/auth/email-verification/confirm", dependencies=[Depends(rate_limit_auth)])
+def confirm_email_verification(body: TokenConfirmIn, session: Session = Depends(get_session)):
+    tok = _consume_auth_token(session, body.token.strip(), "email_verify")
+    user = session.get(User, tok.user_id)
+    if not user or user.account_status in ("suspended", "deleted"):
+        raise HTTPException(404, "Account not found")
+    now = utcnow()
+    sig = session.exec(
+        select(VerificationSignal).where(
+            VerificationSignal.user_id == user.id,
+            VerificationSignal.signal_type == "email_verified",
+        )
+    ).first()
+    if sig:
+        sig.status = "verified"
+        sig.verified_at = now
+        session.add(sig)
+    else:
+        session.add(
+            VerificationSignal(
+                user_id=user.id,
+                signal_type="email_verified",
+                status="verified",
+                issuer="swapnest",
+                verified_at=now,
+            )
+        )
+    user.verified = True
+    session.add(user)
+    session.add(AuditEvent(actor_id=user.id, action="auth.email_verified", target_type="user", target_id=str(user.id)))
+    session.commit()
+    return {"ok": True, "email_verified": True}
+
+
+@router.post("/auth/password-reset/request", dependencies=[Depends(rate_limit_auth)])
+def request_password_reset(body: PasswordResetRequestIn, session: Session = Depends(get_session)):
+    email = body.email.strip().lower()
+    user = session.exec(select(User).where(User.email == email)).first()
+    sent = False
+    if user and user.account_status == "active":
+        raw_token = _issue_auth_token(session, user.id, "password_reset", ttl_hours=1)
+        base_url = os.getenv("PUBLIC_WEB_URL", "https://swapnest-web-staging.onrender.com").rstrip("/")
+        sent = send_email(
+            to_email=user.email,
+            subject="Reset your SwapNest password",
+            body_text=(
+                f"Hi {user.name},\n\n"
+                f"Reset your password using this one-time token:\n"
+                f"{raw_token}\n\n"
+                f"Or open: {base_url}/reset-password?token={raw_token}\n\n"
+                "This token expires in 1 hour. If you did not request this, ignore this email."
+            ),
+        )
+    return {
+        "ok": True,
+        "message": "If an active account exists for that email, a reset link has been sent.",
+        "delivery": "sent" if sent else "provider_unconfigured",
+        "provider_configured": smtp_configured(),
+    }
+
+
+@router.post("/auth/password-reset/confirm", dependencies=[Depends(rate_limit_auth)])
+def confirm_password_reset(body: PasswordResetConfirmIn, session: Session = Depends(get_session)):
+    tok = _consume_auth_token(session, body.token.strip(), "password_reset")
+    user = session.get(User, tok.user_id)
+    if not user or user.account_status in ("suspended", "deleted"):
+        raise HTTPException(404, "Account not found")
+    user.password_hash = hash_password(body.new_password)
+    user.token_version += 1
+    session.add(user)
+    session.add(AuditEvent(actor_id=user.id, action="auth.password_reset", target_type="user", target_id=str(user.id)))
+    session.commit()
+    return {"ok": True, "sessions_revoked": True}
 
 
 @router.get("/me")

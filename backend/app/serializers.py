@@ -14,6 +14,7 @@ from .models import (
     Swap,
     User,
     VerificationSignal,
+    utcnow,
 )
 
 SIGNAL_META = {
@@ -89,6 +90,39 @@ def user_circles(session: Session, user_id: int, include_private: bool = False) 
     return [{"id": c.id, "name": c.name, "private": c.private} for c in rows]
 
 
+def trust_summary_for_user(session: Session, user: User) -> dict:
+    email_sig = session.exec(
+        select(VerificationSignal).where(
+            VerificationSignal.user_id == user.id,
+            VerificationSignal.signal_type == "email_verified",
+            VerificationSignal.status == "verified",
+        )
+    ).first()
+    comm_avg, comm_count = session.exec(
+        select(func.avg(CommunityReview.rating), func.count(CommunityReview.id)).where(
+            CommunityReview.recipient_id == user.id
+        )
+    ).one()
+    active_homes = session.exec(
+        select(func.count(Home.id)).where(Home.owner_id == user.id, Home.active == True)  # noqa: E712
+    ).one()
+    created = user.created_at
+    now = utcnow()
+    age_days = max(0, (now.date() - created.date()).days) if created else 0
+    return {
+        "email_verified": email_sig is not None,
+        "account_age_days": age_days,
+        "active_homes": int(active_homes),
+        "community_rating": round(float(comm_avg), 1) if comm_avg is not None else None,
+        "community_review_count": int(comm_count),
+        "external_providers_configured": {
+            "email_smtp": provider_configured("email_verified"),
+            "sms_otp": provider_configured("phone_verified"),
+            "linkedin_oidc": provider_configured("linkedin_connected"),
+        },
+    }
+
+
 def user_public(session: Session, user: User) -> dict:
     rating, count = rating_for_user(session, user.id)
     completed = session.exec(
@@ -115,6 +149,7 @@ def user_public(session: Session, user: User) -> dict:
         "completed_community": int(comm_completed),
         "circles": user_circles(session, user.id),
         "verification_signals": serialize_signals(session, user.id, include_unconfigured=False),
+        "trust_summary": trust_summary_for_user(session, user),
         "member_since": user.created_at.date().isoformat(),
     }
 
