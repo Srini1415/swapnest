@@ -9,10 +9,16 @@ from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlmodel import Session
 
-from .db import get_session
+from .db import APP_ENV, get_session
 from .models import User
 
-SECRET_KEY = os.getenv("SECRET_KEY", "dev-only-secret-change-me-in-production-32b")
+_DEV_DEFAULT_SECRET = "dev-only-secret-change-me-in-production-32b"
+SECRET_KEY = os.getenv("SECRET_KEY", _DEV_DEFAULT_SECRET)
+if APP_ENV in ("staging", "production"):
+    if not SECRET_KEY or SECRET_KEY == _DEV_DEFAULT_SECRET or len(SECRET_KEY) < 32:
+        raise RuntimeError(
+            f"APP_ENV={APP_ENV} requires a strong SECRET_KEY (>=32 chars, not the dev default)."
+        )
 ALGORITHM = "HS256"
 TOKEN_DAYS = int(os.getenv("TOKEN_DAYS", "14"))
 

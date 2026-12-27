@@ -2,8 +2,11 @@
 
 - **Application ID / Package Name:** `com.srini1415.swapnest`
 - **Version Name / Version Code:** `1.0.0` (`android.versionCode: 1`, increment on every Play upload)
+- **Target Android SDK:** API 36 (Android 16, configured by Expo SDK 58 `ExpoModulesCorePlugin.gradle`; meets and exceeds Google Play's API 35+ target SDK requirement)
+- **Blocked Unused Permissions (`mobile/app.json`):** `RECORD_AUDIO`, `ACCESS_FINE_LOCATION`, `ACCESS_BACKGROUND_LOCATION`
 - **Play Artifact:** Signed Android App Bundle (`.aab`) via `eas build --platform android --profile production`
 - **Direct Beta Artifact:** Installable `.apk` via `eas build --platform android --profile preview`
+- **Google Play Console Dashboard:** https://play.google.com/console
 
 ## Store Listing Copy
 - **App Name (<=30 chars):** SwapNest
@@ -17,7 +20,8 @@
 ## Required URLs (replace with your live Render/custom HTTPS domain before submission)
 - **Privacy Policy URL:** `https://<YOUR-API-DOMAIN>/public/privacy`
 - **Web Account Deletion URL (mandatory for Play):** `https://<YOUR-API-DOMAIN>/public/account-deletion`
-- **Support Email:** `[OWNER_REQUIRED: confirm monitored support inbox before Play submission]`
+- **Published Child Safety Standards / CSAE URL (mandatory for Social/UGC apps):** `https://<YOUR-API-DOMAIN>/public/child-safety`
+- **Support Email & Designated CSAE Point of Contact:** `[OWNER_REQUIRED: confirm monitored support & safety inbox before Play submission]`
 
 ## Google Play Data Safety Form (audited from code & SDKs)
 - **Data Collected (Encrypted in transit via HTTPS; users can request deletion in-app and via web):**

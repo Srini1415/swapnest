@@ -20,17 +20,18 @@
 ## Required URLs (replace with your live Render/custom HTTPS domain before submission)
 - **Privacy Policy URL:** `https://<YOUR-API-DOMAIN>/public/privacy`
 - **Terms of Service URL:** `https://<YOUR-API-DOMAIN>/public/terms`
+- **Child Safety Standards URL:** `https://<YOUR-API-DOMAIN>/public/child-safety`
 - **Support URL:** `https://<YOUR-API-DOMAIN>/public/support`
 - **Account Deletion URL:** `https://<YOUR-API-DOMAIN>/public/account-deletion`
 - **Owner Contact / Moderation Lead:** `[OWNER_REQUIRED: confirm real support email & moderator name before App Store submission]`
+- **App Store Connect Dashboard:** https://appstoreconnect.apple.com/apps
 
-## App Privacy (Nutrition Labels — audited from code & SDKs)
-- **Data Linked to User (App Functionality only — NOT used for tracking or advertising):**
-  - Contact Info: Name, Email Address
-  - Location: Coarse Location (City / ZIP / Neighborhood; rounded coordinates only)
-  - User Content: Photos (uploaded home/listing/avatar photos; EXIF stripped server-side), Messages (participant-only swap & community chat), Reviews, Listings
-  - Identifiers: User ID
-- **Third-party Tracking / Ad SDKs:** None. `NSPrivacyTracking = false`.
+## App Privacy (Nutrition Labels — synced with `mobile/app.json` `ios.privacyManifests`)
+- **Privacy Manifest (`ios.privacyManifests` verified in `mobile/app.json`):**
+  - `NSPrivacyTracking`: `false`
+  - `NSPrivacyAccessedAPITypes`: `NSPrivacyAccessedAPICategoryUserDefaults` (`CA92.1`)
+  - `NSPrivacyCollectedDataTypes` (all linked to user, `AppFunctionality`, `Tracking: false`): `EmailAddress`, `Name`, `CoarseLocation`, `PhotosorVideos`, `UserID`, `EmailsOrTextMessages`, `OtherUserContent`
+- **Third-party Tracking / Ad SDKs:** None.
 - **Export Compliance:** `ITSAppUsesNonExemptEncryption = false` (standard HTTPS/TLS only).
 
 ## Permissions & Purpose Strings (configured in `mobile/app.json`)

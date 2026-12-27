@@ -4,6 +4,7 @@ import { Chip, type IconName } from './ui';
 
 const MAP: Record<SwapStatus, { label: string; tone: 'gold' | 'mint' | 'gray' | 'red' | 'orange'; icon: IconName }> = {
   pending: { label: 'Pending', tone: 'gold', icon: 'time-outline' },
+  chain_proposed: { label: 'Awaiting chain', tone: 'gold', icon: 'git-network-outline' },
   accepted: { label: 'Confirmed', tone: 'mint', icon: 'checkmark-circle-outline' },
   declined: { label: 'Declined', tone: 'red', icon: 'close-circle-outline' },
   cancelled: { label: 'Cancelled', tone: 'gray', icon: 'ban-outline' },

@@ -9,7 +9,7 @@ services:
     plan: free
     rootDir: backend
     buildCommand: pip install -r requirements.txt
-    startCommand: python scripts/migrate.py && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    startCommand: python scripts/migrate.py && uvicorn app.main:app --host 0.0.0.0 --port $PORT --no-access-log
     healthCheckPath: /health
     autoDeploy: true
     envVars:
@@ -35,6 +35,12 @@ services:
         value: "300"
       - key: SEED_ON_START
         value: "0"
+      - key: ENABLE_CHAIN_SWAPS
+        value: "1"
+      - key: SUPPORT_EMAIL
+        sync: false
+      - key: PUBLIC_WEB_URL
+        sync: false
       - key: LOG_LEVEL
         value: INFO
 

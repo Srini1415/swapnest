@@ -17,7 +17,7 @@ from scripts.migrate_sqlite_to_postgres import migrate_data
 
 @pytest.fixture()
 def client(monkeypatch, tmp_path):
-    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    engine = create_engine(f"sqlite:///{tmp_path / 'test.db'}", connect_args={"check_same_thread": False})
     SQLModel.metadata.create_all(engine)
     with Session(engine) as s:
         seed(s)
@@ -241,7 +241,7 @@ def test_migrations_idempotent_and_data_migration_preserves_credits(tmp_path):
     src_url = f"sqlite:///{src_db}"
     dst_url = f"sqlite:///{dst_db}"
 
-    assert run_migrations(src_url) == ["001_initial_schema.sql"]
+    assert run_migrations(src_url) == ["001_initial_schema.sql", "002_auth_tokens_and_trust.sql"]
     assert run_migrations(src_url) == []
 
     src_engine = create_engine(src_url)
@@ -252,3 +252,180 @@ def test_migrations_idempotent_and_data_migration_preserves_credits(tmp_path):
     assert summary["user"][0] == summary["user"][1] == 6
     assert summary["home"][0] == summary["home"][1] == 6
     assert summary["community_listings"][0] == summary["community_listings"][1] == 3
+
+
+def test_production_hardening_headers_logging_and_guards(client, monkeypatch):
+    import json
+    import logging
+    import os
+    import subprocess
+    import sys
+
+    from app import main as main_mod
+    from app.logging_config import JsonFormatter
+
+    c, _ = client
+    r = c.get("/health")
+    assert r.status_code == 200
+    assert r.headers.get("X-Request-ID")
+    assert r.headers.get("X-Content-Type-Options") == "nosniff"
+    assert r.headers.get("X-Frame-Options") == "DENY"
+    assert r.headers.get("Permissions-Policy")
+
+    # /health returns 503 when database health check fails
+    monkeypatch.setattr(main_mod, "check_db_health", lambda: False)
+    unhealthy = c.get("/health")
+    assert unhealthy.status_code == 503
+    assert unhealthy.json()["ok"] is False
+
+    # JSON formatter keeps structured request fields and redacts sensitive keys
+    fmt = JsonFormatter()
+    rec = logging.LogRecord("swapnest.api", logging.INFO, __file__, 1, "http_request", (), None)
+    rec.method = "GET"
+    rec.path = "/health"
+    rec.status_code = 200
+    rec.request_id = "req-123"
+    rec.extra_data = {"password": "secret", "service_role_key": "abc", "safe": "ok"}
+    parsed = json.loads(fmt.format(rec))
+    assert parsed["method"] == "GET"
+    assert parsed["request_id"] == "req-123"
+    assert parsed["password"] == "[REDACTED]"
+    assert parsed["service_role_key"] == "[REDACTED]"
+    assert parsed["safe"] == "ok"
+
+    # Production guards fail closed on SQLite, weak SECRET_KEY, and wildcard CORS
+    env_sqlite = {**os.environ, "APP_ENV": "production", "DATABASE_URL": "sqlite:///./bad.db"}
+    p1 = subprocess.run([sys.executable, "-c", "import app.db"], env=env_sqlite, capture_output=True, text=True)
+    assert p1.returncode != 0 and "PostgreSQL" in p1.stderr
+
+    env_weak = {
+        **os.environ,
+        "APP_ENV": "production",
+        "DATABASE_URL": "postgresql://u:p@localhost:5432/db",
+        "SECRET_KEY": "short",
+    }
+    p2 = subprocess.run([sys.executable, "-c", "import app.security"], env=env_weak, capture_output=True, text=True)
+    assert p2.returncode != 0 and "SECRET_KEY" in p2.stderr
+
+    env_cors = {
+        **os.environ,
+        "APP_ENV": "production",
+        "DATABASE_URL": "postgresql://u:p@localhost:5432/db",
+        "SECRET_KEY": "a" * 40,
+        "CORS_ORIGINS": "*",
+    }
+    p3 = subprocess.run([sys.executable, "-c", "import app.main"], env=env_cors, capture_output=True, text=True)
+    assert p3.returncode != 0 and "CORS_ORIGINS" in p3.stderr
+
+
+def test_chain_multiparty_consent_atomic_escrow_and_feature_flag(client, monkeypatch):
+    from sqlmodel import select
+
+    c, engine = client
+    h_srini = login(c, "srini@example.com")
+    chains = c.get("/chains", headers=h_srini).json()
+    assert chains and chains[0]["size"] == 3
+    steps = [
+        {"home_id": s["home"]["id"], "guest_id": s["guest"]["id"], "start": s["start"], "end": s["end"]}
+        for s in chains[0]["steps"]
+    ]
+
+    # Feature flag disables chain endpoints cleanly
+    monkeypatch.setenv("ENABLE_CHAIN_SWAPS", "0")
+    assert c.post("/chains/propose", json={"steps": steps}, headers=h_srini).status_code == 503
+    monkeypatch.setenv("ENABLE_CHAIN_SWAPS", "1")
+
+    # Propose creates chain_proposed legs; zero credits moved until all 3 members consent
+    prop = c.post("/chains/propose", json={"steps": steps}, headers=h_srini)
+    assert prop.status_code == 200, prop.text
+    body = prop.json()
+    chain_id = body["chain_id"]
+    assert body["status"] == "chain_proposed"
+    assert len(body["awaiting_consent_from"]) == 2
+
+    # Individual host accept is forbidden on chain_proposed legs
+    first_leg = body["swaps"][0]
+    other_emails = [s["guest"]["id"] for s in chains[0]["steps"]]
+    with Session(engine) as s:
+        users = {u.id: u for u in s.exec(select(User).where(User.id.in_(other_emails))).all()}
+        initial_credits = {uid: u.credits for uid, u in users.items()}
+        host_user = users[first_leg["host"]["id"]]
+    h_host = login(c, host_user.email)
+    assert c.post(f"/swaps/{first_leg['id']}/accept", headers=h_host).status_code == 400
+
+    # Remaining two members consent -> final consent atomically accepts all 3 legs & debits all 3 guests
+    non_proposers = [users[uid] for uid in body["awaiting_consent_from"]]
+    r1 = c.post(f"/chains/{chain_id}/consent", headers=login(c, non_proposers[0].email))
+    assert r1.status_code == 200 and r1.json()["status"] == "chain_proposed"
+    # Still zero credits debited before final member consents
+    with Session(engine) as s:
+        for uid, orig in initial_credits.items():
+            assert s.get(User, uid).credits == orig
+
+    r2 = c.post(f"/chains/{chain_id}/consent", headers=login(c, non_proposers[1].email))
+    assert r2.status_code == 200, r2.text
+    assert r2.json()["status"] == "accepted"
+    assert all(sw["status"] == "accepted" for sw in r2.json()["swaps"])
+    with Session(engine) as s:
+        for sw in r2.json()["swaps"]:
+            gid = sw["guest"]["id"]
+            assert s.get(User, gid).credits == initial_credits[gid] - sw["credits"]
+
+
+def test_email_verification_password_reset_trust_and_child_safety(client, monkeypatch):
+    import re
+    from app.routers import auth as auth_router
+
+    c, _ = client
+    sent_emails: list[dict] = []
+
+    def fake_send_email(to_email: str, subject: str, body_text: str) -> bool:
+        sent_emails.append({"to": to_email, "subject": subject, "body": body_text})
+        return True
+
+    monkeypatch.setattr(auth_router, "send_email", fake_send_email)
+
+    # 1. Signup -> unverified trust_summary
+    reg = c.post(
+        "/auth/signup",
+        json={"name": "Maya", "email": "maya.verify@example.com", "password": "password123", "accept_terms": True, "is_adult": True},
+    )
+    assert reg.status_code == 200
+    old_token = reg.json()["token"]
+    h = {"Authorization": f"Bearer {old_token}"}
+    assert reg.json()["user"]["trust_summary"]["email_verified"] is False
+
+    # 2. Request & confirm email verification
+    req = c.post("/auth/email-verification/request", headers=h)
+    assert req.status_code == 200 and req.json()["delivery"] == "sent"
+    m = re.search(r"token=([A-Za-z0-9_-]+)", sent_emails[-1]["body"])
+    assert m is not None
+    verify_tok = m.group(1)
+
+    conf = c.post("/auth/email-verification/confirm", json={"token": verify_tok})
+    assert conf.status_code == 200 and conf.json()["email_verified"] is True
+    # Token cannot be reused
+    assert c.post("/auth/email-verification/confirm", json={"token": verify_tok}).status_code == 400
+    me = c.get("/me", headers=h).json()
+    assert me["trust_summary"]["email_verified"] is True
+    assert me["verified"] is True
+
+    # 3. Password reset revokes old JWT and updates password
+    pr_req = c.post("/auth/password-reset/request", json={"email": "maya.verify@example.com"})
+    assert pr_req.status_code == 200
+    # Non-existent email returns same 200 shape (no enumeration)
+    assert c.post("/auth/password-reset/request", json={"email": "nobody@example.com"}).status_code == 200
+    m2 = re.search(r"token=([A-Za-z0-9_-]+)", sent_emails[-1]["body"])
+    assert m2 is not None
+    reset_tok = m2.group(1)
+
+    pr_conf = c.post("/auth/password-reset/confirm", json={"token": reset_tok, "new_password": "newpassword456"})
+    assert pr_conf.status_code == 200 and pr_conf.json()["sessions_revoked"] is True
+    # Old JWT immediately rejected
+    assert c.get("/me", headers=h).status_code == 401
+    # New password logs in cleanly
+    assert c.post("/auth/login", json={"email": "maya.verify@example.com", "password": "newpassword456"}).status_code == 200
+
+    # 4. Public child safety (CSAE) policy page
+    cs = c.get("/public/child-safety")
+    assert cs.status_code == 200 and "CSAE" in cs.text

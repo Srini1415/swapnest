@@ -150,10 +150,17 @@ export default function SwapDetail() {
             <Txt v="h3">Part of a {swap.chain.length}-way swap chain</Txt>
           </Row>
           {swap.chain.map((c) => (
-            <Row key={c.id} style={{ justifyContent: 'space-between' }}>
-              <Txt v="small" style={{ flex: 1 }}>
-                {c.guest_name} → {c.host_name}’s home in {c.city}
-              </Txt>
+            <Row key={c.id} style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+              <View style={{ flex: 1 }}>
+                <Txt v="small">
+                  {c.guest_name} → {c.host_name}’s home in {c.city}
+                </Txt>
+                {c.start && c.end && (
+                  <Txt v="caption" color={colors.muted}>
+                    {fmtRange(c.start, c.end)} · {c.credits ?? 0} credits
+                  </Txt>
+                )}
+              </View>
               <StatusPill status={c.status} />
             </Row>
           ))}
@@ -182,6 +189,57 @@ export default function SwapDetail() {
       )}
 
       <ErrorNote text={error} />
+
+      {swap.status === 'chain_proposed' && swap.chain_id && (
+        <Card style={{ gap: 12 }}>
+          <Txt v="h3">Chain swap awaiting all members</Txt>
+          <Txt v="small" color={colors.muted}>
+            Credits are held atomically only after every member in this chain consents. You can consent or decline the proposal below.
+          </Txt>
+          <Row gap={10}>
+            <Button
+              title="Decline chain"
+              variant="outline"
+              style={{ flex: 1 }}
+              loading={busy === 'chain_decline'}
+              onPress={async () => {
+                setBusy('chain_decline');
+                setError(null);
+                try {
+                  await api.post(`/chains/${swap.chain_id}/decline`);
+                  await swapQ.reload();
+                  await refresh();
+                } catch (e) {
+                  setError(errorText(e));
+                } finally {
+                  setBusy(null);
+                }
+              }}
+            />
+            {!iSigned && (
+              <Button
+                title="Consent to chain"
+                icon="checkmark"
+                style={{ flex: 1 }}
+                loading={busy === 'chain_consent'}
+                onPress={async () => {
+                  setBusy('chain_consent');
+                  setError(null);
+                  try {
+                    await api.post(`/chains/${swap.chain_id}/consent`);
+                    await swapQ.reload();
+                    await refresh();
+                  } catch (e) {
+                    setError(errorText(e));
+                  } finally {
+                    setBusy(null);
+                  }
+                }}
+              />
+            )}
+          </Row>
+        </Card>
+      )}
 
       {swap.status === 'pending' && !isGuest && (
         <Card style={{ gap: 12 }}>
