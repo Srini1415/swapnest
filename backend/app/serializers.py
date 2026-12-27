@@ -318,7 +318,7 @@ def community_listing_out(session: Session, listing: CommunityListing, viewer_id
             try:
                 if storage is None:
                     storage = get_storage_client()
-                resolved_photos.append(storage.create_signed_url(p).url)
+                resolved_photos.append(storage.create_signed_url(p).signed_url)
             except Exception:
                 continue
     return {
