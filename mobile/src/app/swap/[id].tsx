@@ -150,10 +150,17 @@ export default function SwapDetail() {
             <Txt v="h3">Part of a {swap.chain.length}-way swap chain</Txt>
           </Row>
           {swap.chain.map((c) => (
-            <Row key={c.id} style={{ justifyContent: 'space-between' }}>
-              <Txt v="small" style={{ flex: 1 }}>
-                {c.guest_name} → {c.host_name}’s home in {c.city}
-              </Txt>
+            <Row key={c.id} style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+              <View style={{ flex: 1 }}>
+                <Txt v="small">
+                  {c.guest_name} → {c.host_name}’s home in {c.city}
+                </Txt>
+                {c.start && c.end && (
+                  <Txt v="caption" color={colors.muted}>
+                    {fmtRange(c.start, c.end)} · {c.credits ?? 0} credits
+                  </Txt>
+                )}
+              </View>
               <StatusPill status={c.status} />
             </Row>
           ))}

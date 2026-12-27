@@ -134,7 +134,16 @@ export type PublicProfile = User & {
   reviews: { id: number; rating: number; body: string; author_name: string }[];
 };
 
-export type ChainLink = { id: number; status: SwapStatus; guest_name: string; host_name: string; city: string };
+export type ChainLink = {
+  id: number;
+  status: SwapStatus;
+  guest_name: string;
+  host_name: string;
+  city: string;
+  start?: string;
+  end?: string;
+  credits?: number;
+};
 
 export type CommunityListingType = 'help_request' | 'help_offer' | 'giveaway' | 'swap' | 'borrow' | 'lend';
 

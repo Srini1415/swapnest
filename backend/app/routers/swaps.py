@@ -116,6 +116,9 @@ def get_swap(swap_id: int, user: User = Depends(current_user), session: Session 
                 "guest_name": session.get(User, s.guest_id).name,
                 "host_name": session.get(User, s.host_id).name,
                 "city": session.get(Home, s.home_id).city,
+                "start": s.start.isoformat(),
+                "end": s.end.isoformat(),
+                "credits": s.credits,
             }
             for s in chain
         ]
