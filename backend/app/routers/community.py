@@ -227,6 +227,31 @@ def my_community_activity(user: User = Depends(current_user), session: Session =
     }
 
 
+@router.get("/my-offers")
+def my_community_offers(user: User = Depends(current_user), session: Session = Depends(get_session)):
+    blocked = _blocked_user_ids(session, user.id)
+    my_listing_ids = [
+        row.id
+        for row in session.exec(select(CommunityListing).where(CommunityListing.owner_id == user.id)).all()
+    ]
+    cond = CommunityOffer.requester_id == user.id
+    if my_listing_ids:
+        cond = or_(cond, CommunityOffer.listing_id.in_(my_listing_ids))
+    offers = session.exec(
+        select(CommunityOffer).where(cond).order_by(CommunityOffer.created_at.desc())
+    ).all()
+    out = []
+    for offer in offers:
+        listing = session.get(CommunityListing, offer.listing_id)
+        if not listing:
+            continue
+        other_id = listing.owner_id if offer.requester_id == user.id else offer.requester_id
+        if other_id in blocked:
+            continue
+        out.append(community_offer_out(session, offer, user.id))
+    return out
+
+
 @router.post("/listings/{listing_id}/offers", status_code=201)
 def create_offer(
     listing_id: str,
