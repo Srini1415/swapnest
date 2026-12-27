@@ -104,8 +104,10 @@ def list_community_listings(
             continue
         if neighborhood and neighborhood.lower() not in (row.neighborhood or "").lower():
             continue
-        if listing_type and row.listing_type != listing_type:
-            continue
+        if listing_type:
+            allowed_types = {t.strip() for t in listing_type.split(",") if t.strip()}
+            if allowed_types and row.listing_type not in allowed_types:
+                continue
         if category and row.category.lower() != category.lower():
             continue
         if q:

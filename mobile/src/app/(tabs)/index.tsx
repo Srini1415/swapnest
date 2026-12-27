@@ -81,7 +81,11 @@ export default function Explore() {
       setError(null);
       try {
         const listingType =
-          filter === 'all' || filter === 'home' ? undefined : filter;
+          filter === 'all' || filter === 'home'
+            ? undefined
+            : filter === 'borrow'
+              ? 'borrow,lend'
+              : filter;
         const area = neighborhood === 'All Charlotte' ? undefined : neighborhood;
 
         const [commData, homeData, notifData] = await Promise.all([
