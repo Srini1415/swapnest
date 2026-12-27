@@ -19,8 +19,8 @@ jobs:
           python-version: '3.11'
       - run: pip install -r requirements-dev.txt
       - run: pytest -q
-      - name: Verify SQL migration syntax
-        run: python3 -c "import sqlite3, pathlib; c = sqlite3.connect(':memory:'); c.executescript(pathlib.Path('migrations/001_initial_schema.sql').read_text())"
+      - name: Verify SQL migration runner
+        run: DATABASE_URL=sqlite:///./ci_check.db python scripts/migrate.py && rm -f ci_check.db
 
   mobile:
     runs-on: ubuntu-latest
@@ -37,3 +37,5 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npx expo lint
+      - name: Verify Expo Web static export (Render Static Site)
+        run: npx expo export --platform web
