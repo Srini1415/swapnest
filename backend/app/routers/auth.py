@@ -186,7 +186,7 @@ def request_email_verification(user: User = Depends(current_user), session: Sess
         body_text=(
             f"Hi {user.name},\n\n"
             f"Confirm your email address by opening:\n"
-            f"{api_base}/public/verify-email?token={raw_token}\n\n"
+            f"{api_base}/public/verify-email#token={raw_token}\n\n"
             "This link expires in 24 hours."
         ),
     )
@@ -245,7 +245,7 @@ def request_password_reset(body: PasswordResetRequestIn, session: Session = Depe
             body_text=(
                 f"Hi {user.name},\n\n"
                 f"Reset your password by opening:\n"
-                f"{api_base}/public/reset-password?token={raw_token}\n\n"
+                f"{api_base}/public/reset-password#token={raw_token}\n\n"
                 "This link expires in 1 hour. If you did not request this, ignore this email."
             ),
         )
@@ -336,30 +336,11 @@ def my_credits(user: User = Depends(current_user), session: Session = Depends(ge
 
 
 def _execute_account_deletion(session: Session, user: User, reason: str) -> DeletionRequest:
-    media_failed = False
     media_rows = session.exec(select(MediaObject).where(MediaObject.owner_id == user.id)).all()
-    storage = get_storage_client()
-    for m in media_rows:
-        try:
-            storage.delete(m.object_path)
-            session.delete(m)
-        except Exception:
-            media_failed = True
+    media_paths = [m.object_path for m in media_rows]
 
-    req = DeletionRequest(
-        user_id=user.id,
-        status="processing" if media_failed else "completed",
-        reason=reason.strip(),
-    )
-    session.add(req)
-
-    # Deactivate user's home-exchange listings and cancel pending swaps
-    homes = session.exec(select(Home).where(Home.owner_id == user.id)).all()
-    for h in homes:
-        h.active = False
-        session.add(h)
-
-    # Cancel pending swaps AND any chain_proposed chains involving the deleted user
+    # Cancel pending swaps AND any chain_proposed chains BEFORE touching Home rows
+    # (matches _atomic_commit_chain's Swap -> Home -> User lock order to prevent deadlocks).
     chain_ids = [
         cid
         for cid in session.exec(
@@ -385,6 +366,22 @@ def _execute_account_deletion(session: Session, user: User, reason: str) -> Dele
         )
         .values(status="cancelled", cancelled_by=user.id)
     )
+
+    # Deactivate user's home-exchange listings
+    homes = session.exec(select(Home).where(Home.owner_id == user.id).order_by(Home.id)).all()
+    for h in homes:
+        h.active = False
+        session.add(h)
+
+    for m in media_rows:
+        session.delete(m)
+
+    req = DeletionRequest(
+        user_id=user.id,
+        status="completed",
+        reason=reason.strip(),
+    )
+    session.add(req)
 
     # Cancel active community listings
     listings = session.exec(select(CommunityListing).where(CommunityListing.owner_id == user.id)).all()
@@ -417,6 +414,21 @@ def _execute_account_deletion(session: Session, user: User, reason: str) -> Dele
     )
     session.commit()
     session.refresh(req)
+
+    # Delete stored media binaries only after DB commit succeeds
+    if media_paths:
+        storage = get_storage_client()
+        media_failed = False
+        for path in media_paths:
+            try:
+                storage.delete(path)
+            except Exception:
+                media_failed = True
+        if media_failed:
+            req.status = "processing"
+            session.add(req)
+            session.commit()
+            session.refresh(req)
     return req
 
 
@@ -532,41 +544,49 @@ def public_deletion_submit(
 
 
 @router.get("/public/verify-email", response_class=HTMLResponse)
-def public_verify_email_form(token: str = ""):
-    safe_tok = token.replace('"', "").replace("<", "").replace(">", "")
-    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+def public_verify_email_form():
+    return """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SwapNest — Verify Email</title></head>
 <body style="font-family:system-ui,sans-serif;max-width:520px;margin:40px auto;padding:0 16px;line-height:1.5">
 <h1>Verify Your SwapNest Email</h1>
 <form method="post" action="/public/verify-email">
-<input type="hidden" name="token" value="{safe_tok}">
+<input type="hidden" id="tok" name="token" value="">
 <button type="submit" style="padding:12px 18px;background:#6935DF;color:#fff;border:none;border-radius:8px;font-weight:600;cursor:pointer">Confirm Email Address</button>
-</form></body></html>"""
+</form>
+<script>const p=new URLSearchParams(location.hash.replace(/^#/,''));document.getElementById('tok').value=p.get('token')||'';</script>
+</body></html>"""
 
 
 @router.post("/public/verify-email", response_class=HTMLResponse, dependencies=[Depends(rate_limit_auth)])
 def public_verify_email_submit(token: str = Form(...), session: Session = Depends(get_session)):
+    if not token or len(token) > 256:
+        raise HTTPException(400, "Invalid verification token")
     confirm_email_verification(TokenConfirmIn(token=token), session=session)
     return "<html><body><h1>Email Verified</h1><p>Your email address is now verified. You may return to SwapNest.</p></body></html>"
 
 
 @router.get("/public/reset-password", response_class=HTMLResponse)
-def public_reset_password_form(token: str = ""):
-    safe_tok = token.replace('"', "").replace("<", "").replace(">", "")
-    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+def public_reset_password_form():
+    return """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SwapNest — Reset Password</title></head>
 <body style="font-family:system-ui,sans-serif;max-width:520px;margin:40px auto;padding:0 16px;line-height:1.5">
 <h1>Reset Your SwapNest Password</h1>
 <form method="post" action="/public/reset-password">
-<input type="hidden" name="token" value="{safe_tok}">
-<label style="display:block;margin:12px 0">New password (min 8 chars)<br><input type="password" name="new_password" minlength="8" required style="width:100%;padding:10px;margin-top:4px"></label>
+<input type="hidden" id="tok" name="token" value="">
+<label style="display:block;margin:12px 0">New password (8–200 chars)<br><input type="password" name="new_password" minlength="8" maxlength="200" required style="width:100%;padding:10px;margin-top:4px"></label>
 <button type="submit" style="padding:12px 18px;background:#6935DF;color:#fff;border:none;border-radius:8px;font-weight:600;cursor:pointer">Set New Password</button>
-</form></body></html>"""
+</form>
+<script>const p=new URLSearchParams(location.hash.replace(/^#/,''));document.getElementById('tok').value=p.get('token')||'';</script>
+</body></html>"""
 
 
 @router.post("/public/reset-password", response_class=HTMLResponse, dependencies=[Depends(rate_limit_auth)])
 def public_reset_password_submit(
     token: str = Form(...), new_password: str = Form(...), session: Session = Depends(get_session)
 ):
+    if not token or len(token) > 256:
+        raise HTTPException(400, "Invalid reset token")
+    if len(new_password) < 8 or len(new_password) > 200:
+        raise HTTPException(400, "Password must be between 8 and 200 characters")
     confirm_password_reset(PasswordResetConfirmIn(token=token, new_password=new_password), session=session)
     return "<html><body><h1>Password Updated</h1><p>Your password has been updated and all prior sessions were revoked.</p></body></html>"
