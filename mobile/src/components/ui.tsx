@@ -364,11 +364,11 @@ export function Divider() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   padded: { paddingHorizontal: 20 },
-  scrollInner: { paddingBottom: 120, gap: 20, width: '100%', maxWidth: 760, alignSelf: 'center' },
+  scrollInner: { paddingBottom: 112, gap: 16, width: '100%', maxWidth: 1312, alignSelf: 'center' },
   button: {
-    minHeight: 52,
+    minHeight: 48,
     borderRadius: radius.pill,
-    paddingHorizontal: 22,
+    paddingHorizontal: 20,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -376,8 +376,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   buttonSmall: { minHeight: 38, paddingHorizontal: 14 },
-  buttonGlow: { shadowColor: colors.orange, shadowOpacity: 0.3, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 4 },
-  card: { backgroundColor: colors.card, borderRadius: radius.lg, padding: 16, ...shadow },
+  buttonGlow: { shadowColor: colors.violet, shadowOpacity: 0.22, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 3 },
+  card: { backgroundColor: colors.card, borderRadius: radius.lg, padding: 16, borderWidth: 1, borderColor: colors.line, ...shadow },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, paddingVertical: 6, borderRadius: radius.pill, alignSelf: 'flex-start' },
   input: {
     backgroundColor: colors.card,

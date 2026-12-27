@@ -1,14 +1,16 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { Pressable, Share, View } from 'react-native';
 
 import { BackHeader } from '@/components/BackHeader';
+import { CategoryBadge } from '@/components/Brand';
 import { Button, Card, Chip, ErrorNote, Field, Row, Screen, Section, Txt } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { confirm, errorText, notify } from '@/lib/notify';
-import { colors } from '@/lib/theme';
-import type { CommunityListing, CommunityMessage, CommunityOffer } from '@/lib/types';
+import { colors, type CategoryKey } from '@/lib/theme';
+import type { CommunityListing, CommunityMessage, CommunityOffer, ListingComment } from '@/lib/types';
 
 export default function CommunityDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -23,8 +25,19 @@ export default function CommunityDetail() {
   const [offerMsg, setOfferMsg] = useState('');
   const [chatBody, setChatBody] = useState('');
   const [reviewBody, setReviewBody] = useState('');
+  const [comments, setComments] = useState<ListingComment[]>([]);
+  const [commentBody, setCommentBody] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+
+  const loadComments = useCallback(async () => {
+    if (!id) return;
+    try {
+      setComments(await api.get<ListingComment[]>(`/comments/community/${id}`));
+    } catch {
+      setComments([]);
+    }
+  }, [id]);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -68,6 +81,14 @@ export default function CommunityDetail() {
       })
       .catch((e) => {
         if (active) setErr(errorText(e));
+      });
+    api
+      .get<ListingComment[]>(`/comments/community/${id}`)
+      .then((cs) => {
+        if (active) setComments(cs);
+      })
+      .catch(() => {
+        if (active) setComments([]);
       });
     return () => {
       active = false;
@@ -274,6 +295,133 @@ export default function CommunityDetail() {
                   setChatBody('');
                 })
               }
+            />
+          </Card>
+        </Section>
+      )}
+
+      {listing && (
+        <Section title="Neighborhood actions &amp; comments">
+          <Card style={{ gap: 10 }}>
+            <Row gap={12} style={{ flexWrap: 'wrap' }}>
+              <CategoryBadge category={listing.listing_type as CategoryKey} compact />
+              <Pressable
+                accessibilityRole="button"
+                onPress={async () => {
+                  try {
+                    const res = await api.post<{ liked: boolean; like_count: number }>('/likes/toggle', {
+                      target_type: 'community',
+                      target_id: listing.id,
+                    });
+                    setListing({ ...listing, liked_by_me: res.liked, like_count: res.like_count });
+                  } catch (e) {
+                    notify('Could not update like', errorText(e));
+                  }
+                }}>
+                <Row gap={4}>
+                  <Ionicons
+                    name={listing.liked_by_me ? 'heart' : 'heart-outline'}
+                    size={18}
+                    color={listing.liked_by_me ? colors.helpReqFg : colors.muted}
+                  />
+                  <Txt v="label" color={colors.ink}>
+                    {listing.like_count ?? 0}
+                  </Txt>
+                </Row>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={async () => {
+                  try {
+                    if (listing.saved_by_me) {
+                      await api.del(`/saves/community/${listing.id}`);
+                    } else {
+                      await api.post('/saves', { target_type: 'community', target_id: listing.id });
+                    }
+                    setListing({ ...listing, saved_by_me: !listing.saved_by_me });
+                  } catch (e) {
+                    notify('Could not update bookmark', errorText(e));
+                  }
+                }}>
+                <Row gap={4}>
+                  <Ionicons
+                    name={listing.saved_by_me ? 'bookmark' : 'bookmark-outline'}
+                    size={18}
+                    color={listing.saved_by_me ? colors.violet : colors.muted}
+                  />
+                  <Txt v="label" color={colors.ink}>
+                    {listing.saved_by_me ? 'Saved' : 'Save'}
+                  </Txt>
+                </Row>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() =>
+                  void Share.share({
+                    message: `${listing.title} (${listing.neighborhood || listing.city}) on SwapNest — free neighborhood post.`,
+                  })
+                }>
+                <Row gap={4}>
+                  <Ionicons name="share-outline" size={18} color={colors.muted} />
+                  <Txt v="label" color={colors.ink}>
+                    Share
+                  </Txt>
+                </Row>
+              </Pressable>
+            </Row>
+
+            {comments.length === 0 ? (
+              <Txt v="small" color={colors.muted}>
+                Ask a quick public question (never share street addresses or phone numbers here).
+              </Txt>
+            ) : (
+              comments.map((cm) => (
+                <View key={cm.id} style={{ paddingVertical: 6, borderTopWidth: 1, borderTopColor: colors.line }}>
+                  <Row style={{ justifyContent: 'space-between' }}>
+                    <Txt v="label">{cm.author_name}</Txt>
+                    {cm.mine && (
+                      <Pressable
+                        onPress={async () => {
+                          await api.del(`/comments/${cm.id}`);
+                          void loadComments();
+                        }}>
+                        <Txt v="caption" color={colors.red}>
+                          Delete
+                        </Txt>
+                      </Pressable>
+                    )}
+                  </Row>
+                  <Txt v="small" color={colors.muted}>
+                    {cm.body}
+                  </Txt>
+                </View>
+              ))
+            )}
+
+            <Field
+              label="Public comment"
+              value={commentBody}
+              onChangeText={setCommentBody}
+              placeholder="Ask about timing or dimensions..."
+            />
+            <Button
+              small
+              variant="outline"
+              title="Post comment"
+              disabled={!commentBody.trim()}
+              onPress={async () => {
+                try {
+                  await api.post('/comments', {
+                    target_type: 'community',
+                    target_id: listing.id,
+                    body: commentBody.trim(),
+                  });
+                  setCommentBody('');
+                  void loadComments();
+                } catch (e) {
+                  notify('Comment not posted', errorText(e));
+                }
+              }}
             />
           </Card>
         </Section>

@@ -2,10 +2,11 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 
+import { CategoryBadge, SearchBar } from '@/components/Brand';
 import { Button, Card, Chip, Empty, ErrorNote, Field, Row, Screen, Txt } from '@/components/ui';
 import { useLoad } from '@/hooks/useLoad';
 import { api, qs } from '@/lib/api';
-import { colors } from '@/lib/theme';
+import { colors, type CategoryKey } from '@/lib/theme';
 import type { CommunityListing, CommunityListingType } from '@/lib/types';
 
 const TYPES: { value: '' | CommunityListingType; label: string }[] = [
@@ -17,15 +18,6 @@ const TYPES: { value: '' | CommunityListingType; label: string }[] = [
   { value: 'borrow', label: 'Borrow' },
   { value: 'lend', label: 'Lend' },
 ];
-
-const TYPE_LABEL: Record<string, string> = {
-  help_request: 'Need help',
-  help_offer: 'Offer help',
-  giveaway: 'Free giveaway',
-  swap: 'Item swap',
-  borrow: 'Borrow',
-  lend: 'Lend',
-};
 
 export default function CommunityTab() {
   const router = useRouter();
@@ -55,15 +47,22 @@ export default function CommunityTab() {
 
   return (
     <Screen refreshing={refreshing} onRefresh={() => reload(true)}>
-      <Row style={{ justifyContent: 'space-between' }}>
+      <Row style={{ justifyContent: 'space-between', paddingTop: 8 }}>
         <View style={{ flex: 1 }}>
           <Txt v="h1">Community</Txt>
-          <Txt color={colors.muted}>Free neighbor help, giveaways, swaps & borrowing — never uses home credits.</Txt>
+          <Txt color={colors.muted}>Free neighbor help, giveaways, swaps &amp; borrowing — never uses home credits.</Txt>
         </View>
         <Button small icon="add" title="Post" onPress={() => router.push('/community/new')} />
       </Row>
 
+      <Row gap={8} style={{ flexWrap: 'wrap' }}>
+        <Chip label="Trusted Circles" icon="people-circle-outline" tone="mint" onPress={() => router.push('/circles')} />
+        <Chip label="Swap Matches" icon="git-network-outline" tone="mint" onPress={() => router.push('/matches')} />
+        <Chip label="My Activity" icon="pulse-outline" tone="mint" onPress={() => router.push('/swaps')} />
+      </Row>
+
       <Card style={{ gap: 10 }}>
+        <SearchBar value={q} onChangeText={setQ} placeholder="Search sofa, drill, ladder, moving..." />
         <Row gap={8}>
           <View style={{ flex: 2 }}>
             <Field label="City" value={city} onChangeText={setCity} placeholder="Charlotte" />
@@ -72,14 +71,13 @@ export default function CommunityTab() {
             <Field label="ZIP" value={zip} onChangeText={setZip} placeholder="28203" keyboardType="number-pad" />
           </View>
         </Row>
-        <Field label="Search" value={q} onChangeText={setQ} placeholder="Sofa, drill, ladder, moving..." />
         <ScrollView horizontal showsHorizontalScrollIndicator={false}>
           <Row gap={8}>
             {TYPES.map((t) => (
               <Chip
                 key={t.label}
                 label={t.label}
-                tone={listingType === t.value ? 'mint' : undefined}
+                selected={listingType === t.value}
                 onPress={() => setListingType(t.value)}
               />
             ))}
@@ -99,10 +97,10 @@ export default function CommunityTab() {
         </Empty>
       ) : (
         (data ?? []).map((item) => (
-          <Card key={item.id} onPress={() => router.push(`/community/${item.id}`)} style={{ gap: 6 }}>
+          <Card key={item.id} onPress={() => router.push(`/community/${item.id}`)} style={{ gap: 8 }}>
             <Row style={{ justifyContent: 'space-between' }}>
-              <Chip label={TYPE_LABEL[item.listing_type] ?? item.listing_type} tone="mint" />
-              <Txt v="caption" color={colors.muted}>
+              <CategoryBadge category={item.listing_type as CategoryKey} />
+              <Txt v="caption" color={colors.muted} style={{ textTransform: 'none' }}>
                 {item.neighborhood ? `${item.neighborhood} · ` : ''}
                 {item.city} {item.zip_code}
               </Txt>
@@ -112,10 +110,10 @@ export default function CommunityTab() {
               {item.description}
             </Txt>
             <Row style={{ justifyContent: 'space-between', marginTop: 4 }}>
-              <Txt v="caption" color={colors.muted}>
+              <Txt v="caption" color={colors.muted} style={{ textTransform: 'none' }}>
                 Posted by {item.owner.name}
               </Txt>
-              <Txt v="caption" color={colors.teal}>
+              <Txt v="caption" color={colors.violet} style={{ textTransform: 'none' }}>
                 {item.help_capacity > 1
                   ? `${item.accepted_count}/${item.help_capacity} helpers matched`
                   : 'Free · 0 credits'}
