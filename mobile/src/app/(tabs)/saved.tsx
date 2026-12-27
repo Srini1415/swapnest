@@ -11,31 +11,30 @@ import { colors, type CategoryKey } from '@/lib/theme';
 import type { SavedItemsResponse } from '@/lib/types';
 
 export default function SavedTab() {
-  const savedQ = useLoad(() => api.get<SavedItemsResponse>('/saves'));
+  const { data, refreshing, error, reload } = useLoad(() => api.get<SavedItemsResponse>('/saves'));
 
   useFocusEffect(
     useCallback(() => {
-      void savedQ.reload(false);
-    }, [savedQ]),
+      void reload(false);
+    }, [reload]),
   );
 
   const removeSave = async (targetType: 'community' | 'home', targetId: string) => {
     await api.del(`/saves/${targetType}/${targetId}`);
-    void savedQ.reload(true);
+    void reload(true);
   };
 
-  const data = savedQ.data;
   const isEmpty = !!data && data.community.length === 0 && data.homes.length === 0;
 
   return (
-    <Screen refreshing={savedQ.refreshing} onRefresh={() => void savedQ.reload(true)}>
+    <Screen refreshing={refreshing} onRefresh={() => void reload(true)}>
       <View style={{ paddingTop: 8, gap: 4 }}>
         <Txt v="h1">Saved</Txt>
         <Txt color={colors.muted}>Your private bookmarks — only visible to you.</Txt>
       </View>
 
-      <ErrorNote text={savedQ.error} />
-      {!data && !savedQ.error ? (
+      <ErrorNote text={error} />
+      {!data && !error ? (
         <Loading />
       ) : isEmpty ? (
         <Empty

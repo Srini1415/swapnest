@@ -13,15 +13,19 @@ import { colors, type CategoryKey } from '@/lib/theme';
 import type { CommunityOffer, Swap } from '@/lib/types';
 
 export default function MessagesTab() {
-  const swapsQ = useLoad(() => api.get<Swap[]>('/swaps'));
-  const offersQ = useLoad(() => api.get<CommunityOffer[]>('/community/my-offers'));
+  const { data: swapsData, refreshing: swapsRefreshing, error: swapsError, reload: reloadSwaps } = useLoad(() =>
+    api.get<Swap[]>('/swaps'),
+  );
+  const { data: offersData, refreshing: offersRefreshing, error: offersError, reload: reloadOffers } = useLoad(() =>
+    api.get<CommunityOffer[]>('/community/my-offers'),
+  );
 
   const reload = useCallback(
     (refresh = false) => {
-      void swapsQ.reload(refresh);
-      void offersQ.reload(refresh);
+      void reloadSwaps(refresh);
+      void reloadOffers(refresh);
     },
-    [swapsQ, offersQ],
+    [reloadSwaps, reloadOffers],
   );
 
   useFocusEffect(
@@ -30,12 +34,12 @@ export default function MessagesTab() {
     }, [reload]),
   );
 
-  const swaps = swapsQ.data ?? [];
-  const offers = offersQ.data ?? [];
-  const loading = !swapsQ.data && !offersQ.data && !swapsQ.error && !offersQ.error;
+  const swaps = swapsData ?? [];
+  const offers = offersData ?? [];
+  const loading = !swapsData && !offersData && !swapsError && !offersError;
 
   return (
-    <Screen refreshing={swapsQ.refreshing || offersQ.refreshing} onRefresh={() => reload(true)}>
+    <Screen refreshing={swapsRefreshing || offersRefreshing} onRefresh={() => reload(true)}>
       <Row style={{ justifyContent: 'space-between', paddingTop: 8 }}>
         <View style={{ flex: 1 }}>
           <Txt v="h1">Messages</Txt>
@@ -44,7 +48,7 @@ export default function MessagesTab() {
         <Button small variant="outline" title="My Activity" onPress={() => router.push('/swaps')} />
       </Row>
 
-      <ErrorNote text={swapsQ.error || offersQ.error} />
+      <ErrorNote text={swapsError || offersError} />
       {loading ? (
         <Loading />
       ) : swaps.length === 0 && offers.length === 0 ? (
