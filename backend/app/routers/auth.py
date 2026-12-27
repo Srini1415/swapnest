@@ -155,37 +155,38 @@ def _issue_auth_token(session: Session, user_id: int, purpose: str, ttl_hours: i
 
 
 def _consume_auth_token(session: Session, raw_token: str, purpose: str) -> AuthToken:
-    tok = session.exec(
-        select(AuthToken).where(
-            AuthToken.token_hash == _hash_token(raw_token),
-            AuthToken.purpose == purpose,
-        )
-    ).first()
     now = utcnow()
-    if not tok or tok.used_at is not None:
-        raise HTTPException(400, "Invalid or already used token")
-    exp = tok.expires_at
-    if exp.tzinfo is None:
-        exp = exp.replace(tzinfo=now.tzinfo)
-    if exp <= now:
-        raise HTTPException(400, "Token has expired")
-    tok.used_at = now
-    session.add(tok)
+    tok_hash = _hash_token(raw_token)
+    res = session.exec(
+        update(AuthToken)
+        .where(
+            AuthToken.token_hash == tok_hash,
+            AuthToken.purpose == purpose,
+            AuthToken.used_at.is_(None),
+            AuthToken.expires_at > now,
+        )
+        .values(used_at=now)
+    )
+    if res.rowcount != 1:
+        session.rollback()
+        raise HTTPException(400, "Invalid, expired, or already used token")
+    tok = session.exec(select(AuthToken).where(AuthToken.token_hash == tok_hash)).first()
+    if not tok:
+        raise HTTPException(400, "Invalid, expired, or already used token")
     return tok
 
 
 @router.post("/auth/email-verification/request", dependencies=[Depends(rate_limit_auth)])
 def request_email_verification(user: User = Depends(current_user), session: Session = Depends(get_session)):
     raw_token = _issue_auth_token(session, user.id, "email_verify", ttl_hours=24)
-    base_url = os.getenv("PUBLIC_WEB_URL", "https://swapnest-web-staging.onrender.com").rstrip("/")
+    api_base = os.getenv("PUBLIC_API_URL", "https://swapnest-api-staging.onrender.com").rstrip("/")
     sent = send_email(
         to_email=user.email,
         subject="Verify your SwapNest email address",
         body_text=(
             f"Hi {user.name},\n\n"
-            f"Confirm your email address by submitting this verification code in SwapNest:\n"
-            f"{raw_token}\n\n"
-            f"Or open: {base_url}/verify-email?token={raw_token}\n\n"
+            f"Confirm your email address by opening:\n"
+            f"{api_base}/public/verify-email?token={raw_token}\n\n"
             "This link expires in 24 hours."
         ),
     )
@@ -234,26 +235,25 @@ def confirm_email_verification(body: TokenConfirmIn, session: Session = Depends(
 def request_password_reset(body: PasswordResetRequestIn, session: Session = Depends(get_session)):
     email = body.email.strip().lower()
     user = session.exec(select(User).where(User.email == email)).first()
-    sent = False
+    configured = smtp_configured()
     if user and user.account_status == "active":
         raw_token = _issue_auth_token(session, user.id, "password_reset", ttl_hours=1)
-        base_url = os.getenv("PUBLIC_WEB_URL", "https://swapnest-web-staging.onrender.com").rstrip("/")
-        sent = send_email(
+        api_base = os.getenv("PUBLIC_API_URL", "https://swapnest-api-staging.onrender.com").rstrip("/")
+        send_email(
             to_email=user.email,
             subject="Reset your SwapNest password",
             body_text=(
                 f"Hi {user.name},\n\n"
-                f"Reset your password using this one-time token:\n"
-                f"{raw_token}\n\n"
-                f"Or open: {base_url}/reset-password?token={raw_token}\n\n"
-                "This token expires in 1 hour. If you did not request this, ignore this email."
+                f"Reset your password by opening:\n"
+                f"{api_base}/public/reset-password?token={raw_token}\n\n"
+                "This link expires in 1 hour. If you did not request this, ignore this email."
             ),
         )
     return {
         "ok": True,
         "message": "If an active account exists for that email, a reset link has been sent.",
-        "delivery": "sent" if sent else "provider_unconfigured",
-        "provider_configured": smtp_configured(),
+        "delivery": "sent" if configured else "provider_unconfigured",
+        "provider_configured": configured,
     }
 
 
@@ -359,9 +359,30 @@ def _execute_account_deletion(session: Session, user: User, reason: str) -> Dele
         h.active = False
         session.add(h)
 
+    # Cancel pending swaps AND any chain_proposed chains involving the deleted user
+    chain_ids = [
+        cid
+        for cid in session.exec(
+            select(Swap.chain_id).where(
+                or_(Swap.host_id == user.id, Swap.guest_id == user.id),
+                Swap.status == "chain_proposed",
+                Swap.chain_id.is_not(None),
+            )
+        ).all()
+        if cid
+    ]
+    if chain_ids:
+        session.exec(
+            update(Swap)
+            .where(Swap.chain_id.in_(chain_ids), Swap.status == "chain_proposed")
+            .values(status="cancelled", cancelled_by=user.id)
+        )
     session.exec(
         update(Swap)
-        .where(or_(Swap.host_id == user.id, Swap.guest_id == user.id), Swap.status == "pending")
+        .where(
+            or_(Swap.host_id == user.id, Swap.guest_id == user.id),
+            Swap.status.in_(["pending", "chain_proposed"]),
+        )
         .values(status="cancelled", cancelled_by=user.id)
     )
 
@@ -508,3 +529,44 @@ def public_deletion_submit(
         return "<html><body><h1>Account already deleted</h1></body></html>"
     _execute_account_deletion(session, user, reason)
     return "<html><body><h1>Account Deleted</h1><p>Your SwapNest account has been deleted and all sessions revoked.</p></body></html>"
+
+
+@router.get("/public/verify-email", response_class=HTMLResponse)
+def public_verify_email_form(token: str = ""):
+    safe_tok = token.replace('"', "").replace("<", "").replace(">", "")
+    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SwapNest — Verify Email</title></head>
+<body style="font-family:system-ui,sans-serif;max-width:520px;margin:40px auto;padding:0 16px;line-height:1.5">
+<h1>Verify Your SwapNest Email</h1>
+<form method="post" action="/public/verify-email">
+<input type="hidden" name="token" value="{safe_tok}">
+<button type="submit" style="padding:12px 18px;background:#6935DF;color:#fff;border:none;border-radius:8px;font-weight:600;cursor:pointer">Confirm Email Address</button>
+</form></body></html>"""
+
+
+@router.post("/public/verify-email", response_class=HTMLResponse, dependencies=[Depends(rate_limit_auth)])
+def public_verify_email_submit(token: str = Form(...), session: Session = Depends(get_session)):
+    confirm_email_verification(TokenConfirmIn(token=token), session=session)
+    return "<html><body><h1>Email Verified</h1><p>Your email address is now verified. You may return to SwapNest.</p></body></html>"
+
+
+@router.get("/public/reset-password", response_class=HTMLResponse)
+def public_reset_password_form(token: str = ""):
+    safe_tok = token.replace('"', "").replace("<", "").replace(">", "")
+    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SwapNest — Reset Password</title></head>
+<body style="font-family:system-ui,sans-serif;max-width:520px;margin:40px auto;padding:0 16px;line-height:1.5">
+<h1>Reset Your SwapNest Password</h1>
+<form method="post" action="/public/reset-password">
+<input type="hidden" name="token" value="{safe_tok}">
+<label style="display:block;margin:12px 0">New password (min 8 chars)<br><input type="password" name="new_password" minlength="8" required style="width:100%;padding:10px;margin-top:4px"></label>
+<button type="submit" style="padding:12px 18px;background:#6935DF;color:#fff;border:none;border-radius:8px;font-weight:600;cursor:pointer">Set New Password</button>
+</form></body></html>"""
+
+
+@router.post("/public/reset-password", response_class=HTMLResponse, dependencies=[Depends(rate_limit_auth)])
+def public_reset_password_submit(
+    token: str = Form(...), new_password: str = Form(...), session: Session = Depends(get_session)
+):
+    confirm_password_reset(PasswordResetConfirmIn(token=token, new_password=new_password), session=session)
+    return "<html><body><h1>Password Updated</h1><p>Your password has been updated and all prior sessions were revoked.</p></body></html>"
