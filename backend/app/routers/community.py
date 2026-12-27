@@ -231,7 +231,7 @@ def my_community_activity(user: User = Depends(current_user), session: Session =
 
 @router.get("/my-offers")
 def my_community_offers(user: User = Depends(current_user), session: Session = Depends(get_session)):
-    blocked = _blocked_user_ids(session, user.id)
+    blocked = _blocked_ids(session, user.id)
     my_listing_ids = [
         row.id
         for row in session.exec(select(CommunityListing).where(CommunityListing.owner_id == user.id)).all()
