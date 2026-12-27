@@ -65,11 +65,9 @@ def migrate_data(source_url: str, target_url: str) -> dict[str, tuple[int, int]]
             if table not in src_tables or table not in dst_tables:
                 continue
             qt = _quote(table)
-            bool_cols = {
-                c["name"]
-                for c in dst_inspector.get_columns(table)
-                if "BOOL" in str(c["type"]).upper()
-            }
+            dst_cols = dst_inspector.get_columns(table)
+            bool_cols = {c["name"] for c in dst_cols if "BOOL" in str(c["type"]).upper()}
+            int_id_col = any(c["name"] == "id" and "INT" in str(c["type"]).upper() for c in dst_cols)
             rows = src.execute(text(f"SELECT * FROM {qt}")).mappings().all()
             if rows:
                 cols = list(rows[0].keys())
@@ -86,7 +84,7 @@ def migrate_data(source_url: str, target_url: str) -> dict[str, tuple[int, int]]
                     text(f"INSERT INTO {qt} ({col_list}) VALUES ({val_list}) ON CONFLICT DO NOTHING"),
                     payload,
                 )
-                if is_pg and "id" in cols:
+                if is_pg and int_id_col:
                     dst.execute(
                         text(
                             f"SELECT setval(pg_get_serial_sequence('{table}', 'id'), "
