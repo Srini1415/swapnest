@@ -17,7 +17,7 @@ from scripts.migrate_sqlite_to_postgres import migrate_data
 
 @pytest.fixture()
 def client(monkeypatch, tmp_path):
-    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    engine = create_engine(f"sqlite:///{tmp_path / 'test.db'}", connect_args={"check_same_thread": False})
     SQLModel.metadata.create_all(engine)
     with Session(engine) as s:
         seed(s)
