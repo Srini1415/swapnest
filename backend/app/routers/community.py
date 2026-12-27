@@ -134,7 +134,7 @@ def create_community_listing(
             )
         ).first()
         if existing:
-            return community_listing_out(session, existing)
+            return community_listing_out(session, existing, viewer_id=user.id)
 
     _check_content_safety(f"{body.title}\n{body.description}\n{body.offered_item or ''}\n{body.desired_item or ''}")
     capacity = body.help_capacity if body.listing_type in ("help_request", "help_offer") else 1
@@ -161,7 +161,7 @@ def create_community_listing(
     session.add(listing)
     session.commit()
     session.refresh(listing)
-    return community_listing_out(session, listing)
+    return community_listing_out(session, listing, viewer_id=user.id)
 
 
 @router.get("/listings/{listing_id}")
@@ -177,7 +177,7 @@ def get_community_listing(
         raise HTTPException(404, "Listing not found")
     if listing.moderation_state != "approved" and listing.owner_id != user.id and user.role not in ("moderator", "admin"):
         raise HTTPException(404, "Listing not found")
-    return community_listing_out(session, listing)
+    return community_listing_out(session, listing, viewer_id=user.id)
 
 
 @router.patch("/listings/{listing_id}")
@@ -206,7 +206,7 @@ def update_community_listing(
     session.add(listing)
     session.commit()
     session.refresh(listing)
-    return community_listing_out(session, listing)
+    return community_listing_out(session, listing, viewer_id=user.id)
 
 
 @router.get("/my-activity")
@@ -222,7 +222,7 @@ def my_community_activity(user: User = Depends(current_user), session: Session =
         .order_by(CommunityOffer.created_at.desc())
     ).all()
     return {
-        "listings": [community_listing_out(session, row) for row in my_listings],
+        "listings": [community_listing_out(session, row, viewer_id=user.id) for row in my_listings],
         "offers": [community_offer_out(session, row, user.id) for row in my_offers],
     }
 
