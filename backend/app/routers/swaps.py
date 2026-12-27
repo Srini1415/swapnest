@@ -113,6 +113,8 @@ def get_swap(swap_id: int, user: User = Depends(current_user), session: Session 
             for s in chain
         ]
     reports = session.exec(select(Report).where(Report.swap_id == swap.id)).all()
+    if _is_blocked_pair(session, swap.guest_id, swap.host_id):
+        reports = [r for r in reports if r.reporter_id == user.id]
     data["reports"] = [
         {"id": r.id, "kind": r.kind, "description": r.description, "amount_claimed": r.amount_claimed, "status": r.status}
         for r in reports
@@ -270,8 +272,6 @@ def review(swap_id: int, data: ReviewIn, user: User = Depends(current_user), ses
 @router.post("/swaps/{swap_id}/report")
 def report(swap_id: int, data: ReportIn, user: User = Depends(current_user), session: Session = Depends(get_session)):
     swap = _swap_for(session, swap_id, user)
-    if _is_blocked_pair(session, swap.guest_id, swap.host_id):
-        raise HTTPException(403, "Interaction is blocked")
     _require(swap.status in ("accepted", "completed"), "Reports can only be filed for confirmed swaps")
     session.add(Report(swap_id=swap.id, reporter_id=user.id, **data.model_dump()))
     session.commit()
