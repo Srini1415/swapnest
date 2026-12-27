@@ -13,6 +13,7 @@ from ..models import (
     CommunityMessage,
     CommunityOffer,
     CommunityReview,
+    MediaObject,
     User,
     UserBlock,
     utcnow,
@@ -139,6 +140,14 @@ def create_community_listing(
             return community_listing_out(session, existing, viewer_id=user.id)
 
     _check_content_safety(f"{body.title}\n{body.description}\n{body.offered_item or ''}\n{body.desired_item or ''}")
+    for photo in body.photos:
+        if not photo or photo.startswith(("http://", "https://")):
+            continue
+        media = session.exec(
+            select(MediaObject).where(MediaObject.object_path == photo, MediaObject.owner_id == user.id)
+        ).first()
+        if not media:
+            raise HTTPException(403, "Uploaded photos must belong to your account")
     capacity = body.help_capacity if body.listing_type in ("help_request", "help_offer") else 1
 
     listing = CommunityListing(

@@ -12,6 +12,7 @@ from .models import (
     Home,
     ListingComment,
     ListingLike,
+    MediaObject,
     Review,
     SavedItem,
     Swap,
@@ -315,6 +316,14 @@ def community_listing_out(session: Session, listing: CommunityListing, viewer_id
         if p.startswith(("http://", "https://", "/")):
             resolved_photos.append(p)
         else:
+            media = session.exec(
+                select(MediaObject).where(
+                    MediaObject.object_path == p,
+                    MediaObject.owner_id == listing.owner_id,
+                )
+            ).first()
+            if not media:
+                continue
             try:
                 if storage is None:
                     storage = get_storage_client()
