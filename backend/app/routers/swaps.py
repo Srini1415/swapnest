@@ -123,6 +123,8 @@ def get_swap(swap_id: int, user: User = Depends(current_user), session: Session 
 @router.post("/swaps/{swap_id}/accept")
 def accept(swap_id: int, user: User = Depends(current_user), session: Session = Depends(get_session)):
     swap = _swap_for(session, swap_id, user)
+    if _is_blocked_pair(session, swap.guest_id, swap.host_id):
+        raise HTTPException(403, "Interaction is blocked")
     _require(user.id == swap.host_id, "Only the host can accept", 403)
     _require(swap.status == "pending", "This request is no longer pending")
     _require(matching.is_available(session, swap.home_id, swap.start, swap.end), "Those dates were already booked")
@@ -268,6 +270,8 @@ def review(swap_id: int, data: ReviewIn, user: User = Depends(current_user), ses
 @router.post("/swaps/{swap_id}/report")
 def report(swap_id: int, data: ReportIn, user: User = Depends(current_user), session: Session = Depends(get_session)):
     swap = _swap_for(session, swap_id, user)
+    if _is_blocked_pair(session, swap.guest_id, swap.host_id):
+        raise HTTPException(403, "Interaction is blocked")
     _require(swap.status in ("accepted", "completed"), "Reports can only be filed for confirmed swaps")
     session.add(Report(swap_id=swap.id, reporter_id=user.id, **data.model_dump()))
     session.commit()
