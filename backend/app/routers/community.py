@@ -311,6 +311,8 @@ def _accept_offer_tx(session: Session, offer_id: str, user_id: int) -> Community
         raise HTTPException(404, "Listing not found")
     if listing.owner_id != user_id:
         raise HTTPException(403, "Only the listing owner can accept offers")
+    if listing.moderation_state != "approved":
+        raise HTTPException(409, "Listing is not approved for matching")
     if _is_blocked_pair(session, user_id, offer.requester_id):
         raise HTTPException(403, "Interaction is blocked")
     if offer.status != "pending":
@@ -435,6 +437,8 @@ def complete_offer(offer_id: str, user: User = Depends(current_user), session: S
         offer.requester_confirmed_at = now
     if offer.owner_confirmed_at and offer.requester_confirmed_at:
         offer.status = "completed"
+        session.add(offer)
+        session.flush()
         cap = _max_capacity(listing)
         completed_count = int(
             session.exec(
@@ -444,7 +448,7 @@ def complete_offer(offer_id: str, user: User = Depends(current_user), session: S
                 )
             ).one()
         )
-        if completed_count + 1 >= cap:
+        if completed_count >= cap:
             listing.lifecycle_status = "completed"
             listing.updated_at = now
             session.add(listing)
