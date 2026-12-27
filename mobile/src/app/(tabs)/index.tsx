@@ -21,7 +21,7 @@ import {
   useResponsiveLayout,
 } from '@/components/Brand';
 import { Avatar, Button, Empty, ErrorNote, Loading, Row, Txt, type IconName } from '@/components/ui';
-import { api, qs } from '@/lib/api';
+import { API_URL, api, qs } from '@/lib/api';
 import { useMe } from '@/lib/auth';
 import { CATEGORY_META, colors, fonts, radius, shadow, spacing, type CategoryKey } from '@/lib/theme';
 import type { CommunityListing, NotificationSummary, SearchResult } from '@/lib/types';
@@ -325,7 +325,7 @@ export default function Explore() {
             style={({ pressed }) => [styles.postCard, pressed && { opacity: 0.92 }]}>
             {c.photos?.[0] ? (
               <Image
-                source={{ uri: c.photos[0] }}
+                source={{ uri: c.photos[0].startsWith('/') ? `${API_URL}${c.photos[0]}` : c.photos[0] }}
                 style={styles.cardThumb}
                 contentFit="cover"
                 transition={150}

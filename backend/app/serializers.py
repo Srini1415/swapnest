@@ -19,6 +19,7 @@ from .models import (
     VerificationSignal,
     utcnow,
 )
+from .storage import get_storage_client
 
 SIGNAL_META = {
     "email_verified": ("Email verified", "Confirms control of the account email address."),
@@ -306,6 +307,20 @@ def community_listing_out(session: Session, listing: CommunityListing, viewer_id
             ).first()
             is not None
         )
+    resolved_photos: list[str] = []
+    storage = None
+    for p in listing.photos:
+        if not p:
+            continue
+        if p.startswith(("http://", "https://", "/")):
+            resolved_photos.append(p)
+        else:
+            try:
+                if storage is None:
+                    storage = get_storage_client()
+                resolved_photos.append(storage.create_signed_url(p).url)
+            except Exception:
+                continue
     return {
         "id": listing.id,
         "owner_id": listing.owner_id,
@@ -326,7 +341,7 @@ def community_listing_out(session: Session, listing: CommunityListing, viewer_id
         "saved_by_me": saved_by_me,
         "offered_item": listing.offered_item,
         "desired_item": listing.desired_item,
-        "photos": listing.photos,
+        "photos": resolved_photos,
         "moderation_state": listing.moderation_state,
         "lifecycle_status": listing.lifecycle_status,
         "free_only": True,
