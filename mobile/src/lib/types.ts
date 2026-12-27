@@ -78,7 +78,7 @@ export type Home = {
 
 export type SearchResult = { home: HomeBrief; start: string; end: string; nights: number; total_credits: number };
 
-export type SwapStatus = 'pending' | 'accepted' | 'declined' | 'cancelled' | 'completed';
+export type SwapStatus = 'pending' | 'chain_proposed' | 'accepted' | 'declined' | 'cancelled' | 'completed';
 
 export type Report = { id: number; kind: string; description: string; amount_claimed: number; status: string };
 

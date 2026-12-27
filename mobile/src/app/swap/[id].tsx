@@ -183,6 +183,57 @@ export default function SwapDetail() {
 
       <ErrorNote text={error} />
 
+      {swap.status === 'chain_proposed' && swap.chain_id && (
+        <Card style={{ gap: 12 }}>
+          <Txt v="h3">Chain swap awaiting all members</Txt>
+          <Txt v="small" color={colors.muted}>
+            Credits are held atomically only after every member in this chain consents. You can consent or decline the proposal below.
+          </Txt>
+          <Row gap={10}>
+            <Button
+              title="Decline chain"
+              variant="outline"
+              style={{ flex: 1 }}
+              loading={busy === 'chain_decline'}
+              onPress={async () => {
+                setBusy('chain_decline');
+                setError(null);
+                try {
+                  await api.post(`/chains/${swap.chain_id}/decline`);
+                  await swapQ.reload();
+                  await refresh();
+                } catch (e) {
+                  setError(errorText(e));
+                } finally {
+                  setBusy(null);
+                }
+              }}
+            />
+            {!iSigned && (
+              <Button
+                title="Consent to chain"
+                icon="checkmark"
+                style={{ flex: 1 }}
+                loading={busy === 'chain_consent'}
+                onPress={async () => {
+                  setBusy('chain_consent');
+                  setError(null);
+                  try {
+                    await api.post(`/chains/${swap.chain_id}/consent`);
+                    await swapQ.reload();
+                    await refresh();
+                  } catch (e) {
+                    setError(errorText(e));
+                  } finally {
+                    setBusy(null);
+                  }
+                }}
+              />
+            )}
+          </Row>
+        </Card>
+      )}
+
       {swap.status === 'pending' && !isGuest && (
         <Card style={{ gap: 12 }}>
           <Txt v="h3">{swap.guest.name} wants to stay</Txt>
