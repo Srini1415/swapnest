@@ -362,12 +362,14 @@ def accept_offer(
     user: User = Depends(current_user),
     session: Session = Depends(get_session),
 ):
+    uid = user.id
     if IS_SQLITE:
         with _SQLITE_ACCEPT_LOCK:
-            offer = _accept_offer_tx(session, offer_id, user.id)
+            session.rollback()
+            offer = _accept_offer_tx(session, offer_id, uid)
     else:
-        offer = _accept_offer_tx(session, offer_id, user.id)
-    return community_offer_out(session, offer, user.id)
+        offer = _accept_offer_tx(session, offer_id, uid)
+    return community_offer_out(session, offer, uid)
 
 
 @router.post("/offers/{offer_id}/decline")
