@@ -175,7 +175,7 @@ export default function Explore() {
 
   const isSearching = rawSearch.trim().length > 0;
 
-  const renderHeader = () => (
+  const header = (
     <View style={[styles.container, { maxWidth }]}>
       {!showTopNav && (
         <View style={[styles.mobileHeader, { paddingTop: Math.max(insets.top, 8) + 6 }]}>
@@ -435,7 +435,7 @@ export default function Explore() {
         numColumns={columns}
         keyExtractor={(item) => item.id}
         renderItem={renderItem}
-        ListHeaderComponent={renderHeader}
+        ListHeaderComponent={header}
         ListEmptyComponent={
           loading ? (
             <Loading />
