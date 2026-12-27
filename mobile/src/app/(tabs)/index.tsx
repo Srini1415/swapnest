@@ -102,7 +102,7 @@ export default function Explore() {
               ),
           filter === 'all' || filter === 'home'
             ? api.get<SearchResult[]>(
-                `/search${qs({ city: search || undefined, nights: 5 })}`,
+                `/search${qs({ city: search || undefined })}`,
               )
             : Promise.resolve<SearchResult[]>([]),
           api

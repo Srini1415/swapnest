@@ -46,11 +46,11 @@ def is_available(session: Session, home_id: int, start: date, end: date) -> bool
     return False
 
 
-def first_fit(session: Session, home: Home, nights: int, earliest: date, latest: date) -> tuple[date, date] | None:
+def first_fit(session: Session, home: Home, nights: int | None, earliest: date, latest: date) -> tuple[date, date] | None:
     busy = _busy(session, home.id)
     best = None
     for a in session.exec(select(Availability).where(Availability.home_id == home.id)).all():
-        stay = fit(a, nights, earliest, latest, busy)
+        stay = fit(a, nights if nights is not None else a.min_nights, earliest, latest, busy)
         if stay and (best is None or stay[0] < best[0]):
             best = stay
     return best
@@ -60,7 +60,7 @@ def search(
     session: Session,
     *,
     city: str | None,
-    nights: int,
+    nights: int | None,
     earliest: date,
     latest: date,
     exclude_user: int | None,
