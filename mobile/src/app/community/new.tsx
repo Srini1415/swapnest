@@ -1,5 +1,5 @@
 import * as ImagePicker from 'expo-image-picker';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 
@@ -19,10 +19,15 @@ const TYPES: { value: CommunityListingType; label: string }[] = [
   { value: 'lend', label: 'Lend' },
 ];
 
+const VALID_TYPES = new Set<CommunityListingType>(TYPES.map((t) => t.value));
+
 export default function NewCommunityListing() {
   const router = useRouter();
+  const { type } = useLocalSearchParams<{ type?: string }>();
+  const initialType: CommunityListingType =
+    type && VALID_TYPES.has(type as CommunityListingType) ? (type as CommunityListingType) : 'help_request';
   const idempotencyKey = useRef<string | null>(null);
-  const [listingType, setListingType] = useState<CommunityListingType>('help_request');
+  const [listingType, setListingType] = useState<CommunityListingType>(initialType);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [city, setCity] = useState('Charlotte, NC');
