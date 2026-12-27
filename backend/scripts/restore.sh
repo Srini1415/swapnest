@@ -11,8 +11,8 @@ if [ ! -f "$DUMP_FILE" ]; then
   exit 1
 fi
 
-echo "Restoring $DUMP_FILE into target PostgreSQL database..."
-pg_restore --clean --if-exists --no-owner --no-privileges --dbname="$DATABASE_URL" "$DUMP_FILE"
+echo "Restoring public schema from $DUMP_FILE into target PostgreSQL database..."
+pg_restore --schema=public --single-transaction --exit-on-error --clean --if-exists --no-owner --no-privileges --dbname="$DATABASE_URL" "$DUMP_FILE"
 
 echo "Verifying restored row counts and credit balance sum..."
 psql "$DATABASE_URL" -c "
