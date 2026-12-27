@@ -1,137 +1,79 @@
-export type Mini = { id: number; name: string; avatar_url: string; verified?: boolean };
-export type CircleRef = { id: number; name: string; private: boolean };
+export type ListingType = 'help_request' | 'help_offer' | 'giveaway' | 'swap' | 'borrow' | 'lend';
 
-export type User = Mini & {
+export type SignalStatus = 'pending' | 'verified' | 'revoked' | 'expired' | 'unavailable';
+
+export type VerificationSignal = {
+  signal_type: 'email_verified' | 'phone_verified' | 'linkedin_connected' | 'identity_provider';
+  label: string;
+  scope: string;
+  status: SignalStatus;
+  issuer: string | null;
+  verified_at: string | null;
+  expires_at: string | null;
+  provider_configured: boolean;
+};
+
+export type ProfilePrivate = {
+  id: string;
+  email: string;
+  display_name: string;
+  avatar_url: string | null;
   bio: string;
   city: string;
-  verified: boolean;
-  rating: number | null;
-  review_count: number;
-  completed_swaps: number;
-  circles: CircleRef[];
+  zip_code: string;
+  neighborhood: string;
+  rounded_lat: number | null;
+  rounded_lng: number | null;
+  account_status: 'active' | 'restricted' | 'suspended' | 'deleted';
+  role: 'member' | 'moderator' | 'admin';
+  is_adult_confirmed: boolean;
+  consent_terms_version: string;
+  consent_privacy_version: string;
+  accepted_terms_at: string | null;
   member_since: string;
+  completed_exchanges_count: number;
+  verification_signals: VerificationSignal[];
 };
 
-export type Me = User & { email: string; credits: number; accepted_terms: boolean };
-
-export type HouseRules = {
-  smoking: boolean;
-  pets: boolean;
-  parties: boolean;
-  children: boolean;
-  quiet_hours: string;
-  max_guests?: number | null;
-};
-
-export type Availability = { id: number; start: string; end: string; min_nights: number };
-
-export type HomeBrief = {
-  id: number;
-  title: string;
+export type ProfilePublic = {
+  id: string;
+  display_name: string;
+  avatar_url: string | null;
+  bio: string;
   city: string;
-  state: string;
-  photo: string | null;
-  bedrooms: number;
-  bathrooms: number;
-  sleeps: number;
-  credits_per_night: number;
-  car_included: boolean;
-  pet_care: boolean;
-  rating: number | null;
-  review_count: number;
-  owner: Mini;
+  neighborhood: string;
+  member_since: string;
+  completed_exchanges_count: number;
+  verification_signals: VerificationSignal[];
 };
 
-export type Review = {
-  id: number;
-  rating: number;
-  body: string;
+export type DeletionRequestItem = {
+  id: string;
+  status: 'requested' | 'processing' | 'completed' | 'canceled';
   created_at: string;
-  author: { id: number; name: string; avatar_url: string };
+  updated_at?: string;
 };
 
-export type Home = {
-  id: number;
-  owner_id: number;
-  title: string;
-  description: string;
-  city: string;
-  state: string;
-  bedrooms: number;
-  bathrooms: number;
-  sleeps: number;
-  credits_per_night: number;
-  photos: string[];
-  amenities: string[];
-  house_rules: HouseRules;
-  house_rules_note: string;
-  car_included: boolean;
-  pet_care: boolean;
-  insured: boolean;
-  active: boolean;
-  rating: number | null;
-  review_count: number;
-  availability: Availability[];
-  owner?: User;
-  reviews?: Review[];
+export type PoliciesResponse = {
+  terms_version: string;
+  privacy_version: string;
+  support_email: string;
+  pilot_area: string;
+  principles: string[];
+  prohibited: string[];
+  emergency_notice: string;
+  account_deletion: {
+    in_app: string;
+    web_endpoint: string;
+    summary: string;
+  };
 };
 
-export type SearchResult = { home: HomeBrief; start: string; end: string; nights: number; total_credits: number };
-
-export type SwapStatus = 'pending' | 'accepted' | 'declined' | 'cancelled' | 'completed';
-
-export type Report = { id: number; kind: string; description: string; amount_claimed: number; status: string };
-
-export type Swap = {
-  id: number;
-  status: SwapStatus;
-  role: 'guest' | 'host';
-  start: string;
-  end: string;
-  nights: number;
-  credits: number;
-  note: string;
-  chain_id: string | null;
-  guest_signed: boolean;
-  host_signed: boolean;
-  checkin_done: boolean;
-  checkout_done: boolean;
-  cancelled_by: string | null;
-  refund: number;
-  reviewed: boolean;
-  created_at: string;
-  home: HomeBrief;
-  house_rules: HouseRules;
-  house_rules_note: string;
-  guest: Mini;
-  host: Mini;
-  reports?: Report[];
-  chain?: ChainLink[];
-};
-
-export type Message = { id: number; body: string; sender_id: number; mine: boolean; created_at: string };
-
-export type Wish = { id: number; city: string; nights: number; earliest: string; latest: string };
-
-export type ChainStep = { guest: Mini; host: Mini; home: HomeBrief; start: string; end: string; nights: number };
-export type Chain = { size: number; steps: ChainStep[] };
-
-export type Circle = {
-  id: number;
-  name: string;
-  description: string;
-  private: boolean;
-  member_count: number;
-  home_count: number;
-  is_member: boolean;
-  join_code?: string;
-};
-
-export type CreditTxn = { id: number; amount: number; reason: string; swap_id: number | null; created_at: string };
-
-export type PublicProfile = User & {
-  homes: HomeBrief[];
-  reviews: { id: number; rating: number; body: string; author_name: string }[];
-};
-
-export type ChainLink = { id: number; status: SwapStatus; guest_name: string; host_name: string; city: string };
+export const LISTING_TYPES: { key: ListingType; label: string; example: string }[] = [
+  { key: 'help_request', label: 'Request help', example: 'Two neighbors to move a sofa for 30 min' },
+  { key: 'help_offer', label: 'Offer help', example: 'Happy to help assemble flat-pack furniture' },
+  { key: 'giveaway', label: 'Give away', example: 'Free side table or books for pickup' },
+  { key: 'swap', label: 'Swap items', example: 'Trade a desk for a bookshelf' },
+  { key: 'borrow', label: 'Borrow', example: 'Borrow a cordless drill for two days' },
+  { key: 'lend', label: 'Lend', example: 'Lending a step ladder or pressure washer' },
+];

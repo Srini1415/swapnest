@@ -1,217 +1,185 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
-import { RangePicker, defaultWindow } from '@/components/RangePicker';
-import { Sheet } from '@/components/Sheet';
-import { Avatar, Button, Card, Chip, ErrorNote, Field, Loading, Row, Screen, Section, Txt, type IconName } from '@/components/ui';
-import { useLoad } from '@/hooks/useLoad';
+import { Avatar, Button, Card, Chip, Divider, ErrorNote, Field, Row, Screen, Section, Txt } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useAuth, useMe } from '@/lib/auth';
-import { fmtRange } from '@/lib/format';
-import { confirm, errorText } from '@/lib/notify';
-import { colors, radius } from '@/lib/theme';
-import type { Home, Me } from '@/lib/types';
+import { errorText, notify } from '@/lib/notify';
+import { colors } from '@/lib/theme';
+import type { DeletionRequestItem, ProfilePrivate, SignalStatus } from '@/lib/types';
 
-export default function Profile() {
+function signalTone(status: SignalStatus): 'mint' | 'gold' | 'gray' | 'red' {
+  if (status === 'verified') return 'mint';
+  if (status === 'pending') return 'gold';
+  if (status === 'revoked' || status === 'expired') return 'red';
+  return 'gray';
+}
+
+export default function ProfileScreen() {
   const me = useMe();
-  const { logout, setUser } = useAuth();
-  const { data: homes, error, reload, refreshing, setData } = useLoad(() => api.get<Home[]>('/homes/mine'));
+  const { setUser, refresh, logout } = useAuth();
   const [editing, setEditing] = useState(false);
-  const [windowFor, setWindowFor] = useState<Home | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const [displayName, setDisplayName] = useState(me.display_name);
+  const [city, setCity] = useState(me.city);
+  const [zipCode, setZipCode] = useState(me.zip_code);
+  const [neighborhood, setNeighborhood] = useState(me.neighborhood);
+  const [bio, setBio] = useState(me.bio);
+  const [busy, setBusy] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [deletionStatus, setDeletionStatus] = useState<string | null>(null);
 
-  const run = async (fn: () => Promise<void>) => {
-    setErr(null);
+  const onRefresh = async () => {
+    setRefreshing(true);
     try {
-      await fn();
-    } catch (e) {
-      setErr(errorText(e));
+      await refresh();
+    } finally {
+      setRefreshing(false);
     }
   };
 
-  const replaceHome = (h: Home) => setData((list) => (list ?? []).map((x) => (x.id === h.id ? { ...x, ...h } : x)));
+  const saveProfile = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await api.patch<ProfilePrivate>('/me', {
+        display_name: displayName.trim(),
+        city: city.trim(),
+        zip_code: zipCode.trim(),
+        neighborhood: neighborhood.trim(),
+        bio: bio.trim(),
+      });
+      setUser(updated);
+      setEditing(false);
+      notify('Profile saved', 'Your neighborhood profile has been updated.');
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const requestDeletion = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await api.post<DeletionRequestItem>('/me/deletion-requests', {
+        reason: 'Requested from mobile profile settings',
+      });
+      setDeletionStatus(res.status);
+      notify('Deletion requested', 'Your account deletion request has been logged.');
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const memberYear = me.member_since ? new Date(me.member_since).getFullYear() : new Date().getFullYear();
 
   return (
-    <Screen refreshing={refreshing} onRefresh={() => reload(true)}>
-      <Card style={{ alignItems: 'center', gap: 8, marginTop: 12 }}>
-        <Avatar uri={me.avatar_url} size={84} />
-        <Row gap={6}>
-          <Txt v="h2">{me.name}</Txt>
-          {me.verified && <Ionicons name="checkmark-circle" size={20} color={colors.teal} />}
+    <Screen refreshing={refreshing} onRefresh={onRefresh}>
+      <View style={{ paddingTop: 8 }}>
+        <Txt v="h1">Profile</Txt>
+      </View>
+
+      <Card style={{ gap: 14 }}>
+        <Row gap={14}>
+          <Avatar uri={me.avatar_url} size={60} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Txt v="h2">{me.display_name}</Txt>
+            <Txt v="small" color={colors.muted}>
+              {[me.neighborhood, me.city, me.zip_code].filter(Boolean).join(' · ') || 'Charlotte, NC'}
+            </Txt>
+            <Txt v="small" color={colors.faint}>
+              Member since {memberYear} · {me.completed_exchanges_count} completed exchanges
+            </Txt>
+          </View>
         </Row>
-        <Txt color={colors.muted}>
-          {me.email}
-          {me.city ? ` · ${me.city}` : ''}
-        </Txt>
-        {!!me.bio && <Txt center>{me.bio}</Txt>}
+        {!!me.bio && !editing && <Txt v="body">{me.bio}</Txt>}
         <Row gap={8}>
-          <Button small variant="outline" icon="create-outline" title="Edit profile" onPress={() => setEditing(true)} />
-          {!me.verified && (
-            <Button small variant="light" icon="shield-checkmark-outline" title="Verify ID" onPress={() => run(async () => setUser(await api.post<Me>('/me/verify')))} />
-          )}
+          <Button
+            title={editing ? 'Cancel' : 'Edit profile'}
+            variant="outline"
+            small
+            onPress={() => {
+              setEditing(!editing);
+              setError(null);
+            }}
+          />
+          <Button title="Policies & Support" variant="ghost" small onPress={() => router.push('/policies')} />
         </Row>
       </Card>
 
-      <Row gap={10}>
-        <Stat label="Credits" value={String(me.credits)} onPress={() => router.push('/credits')} />
-        <Stat label="Homes" value={String(homes?.length ?? '–')} />
-        <Stat label="Rating" value={me.rating ? `${me.rating.toFixed(1)} (${me.review_count})` : 'New'} />
-        <Stat label="Swaps" value={String(me.completed_swaps)} />
-      </Row>
-      <ErrorNote text={err ?? error} />
+      {editing && (
+        <Card style={{ gap: 12 }}>
+          <Txt v="h3">Edit profile</Txt>
+          <Field label="Display name" value={displayName} onChangeText={setDisplayName} />
+          <Row gap={10}>
+            <View style={{ flex: 2 }}>
+              <Field label="City" value={city} onChangeText={setCity} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Field label="ZIP code" value={zipCode} onChangeText={setZipCode} keyboardType="number-pad" />
+            </View>
+          </Row>
+          <Field label="Neighborhood" value={neighborhood} onChangeText={setNeighborhood} placeholder="South End, NoDa..." />
+          <Field label="Short bio" value={bio} onChangeText={setBio} multiline placeholder="What you enjoy sharing or helping with..." />
+          <ErrorNote text={error} />
+          <Button title="Save changes" onPress={saveProfile} loading={busy} disabled={displayName.trim().length < 2} />
+        </Card>
+      )}
 
-      <Section title="My homes" action={<Button small variant="light" icon="add" title="List a home" onPress={() => router.push('/listing/new')} />}>
-        {!homes ? (
-          <Loading />
-        ) : homes.length === 0 ? (
-          <Txt color={colors.muted}>List your home so other members can stay while you travel.</Txt>
-        ) : (
-          homes.map((h) => (
-            <Card key={h.id} style={{ gap: 10 }}>
-              <Pressable onPress={() => router.push({ pathname: '/home/[id]', params: { id: h.id } })}>
-                <Row gap={12}>
-                  <Image source={h.photos[0] ? { uri: h.photos[0] } : undefined} style={{ width: 64, height: 64, borderRadius: radius.md, backgroundColor: colors.tealSoft }} contentFit="cover" />
-                  <View style={{ flex: 1 }}>
-                    <Txt v="h3" numberOfLines={1}>
-                      {h.title}
-                    </Txt>
-                    <Txt v="small" color={colors.muted}>
-                      {h.city}
-                      {h.state ? `, ${h.state}` : ''} · {h.credits_per_night} credits/night
-                    </Txt>
-                  </View>
-                  <Chip label={h.active ? 'Listed' : 'Paused'} tone={h.active ? 'mint' : 'gray'} />
-                </Row>
-              </Pressable>
-              <Txt v="label">Away dates</Txt>
-              {h.availability.length === 0 && (
-                <Txt v="small" color={colors.muted}>
-                  No away dates, so this home won’t show in search.
-                </Txt>
-              )}
-              <Row gap={6} style={{ flexWrap: 'wrap' }}>
-                {h.availability.map((a) => (
-                  <Chip
-                    key={a.id}
-                    icon="close"
-                    label={fmtRange(a.start, a.end)}
-                    tone="mint"
-                    onPress={() =>
-                      run(async () => {
-                        if (await confirm('Remove away dates?', fmtRange(a.start, a.end), 'Remove'))
-                          replaceHome(await api.del<Home>(`/homes/${h.id}/availability/${a.id}`));
-                      })
-                    }
-                  />
-                ))}
-                <Chip icon="add" label="Add dates" tone="orange" onPress={() => setWindowFor(h)} />
+      <Section title="Trust & verification signals">
+        <Card style={{ gap: 12 }}>
+          <Txt v="small" color={colors.muted}>
+            Independent, consent-based signals managed by the server. Verification confirms specific facts, not personal safety.
+          </Txt>
+          {me.verification_signals.map((sig, idx) => (
+            <View key={sig.signal_type} style={{ gap: 6 }}>
+              {idx > 0 && <Divider />}
+              <Row style={{ justifyContent: 'space-between', paddingTop: idx > 0 ? 6 : 0 }}>
+                <Txt v="h3">{sig.label}</Txt>
+                <Chip label={sig.status} tone={signalTone(sig.status)} />
               </Row>
-              <Button
-                small
-                variant="ghost"
-                icon={h.active ? 'pause-circle-outline' : 'play-circle-outline'}
-                title={h.active ? 'Pause listing' : 'Resume listing'}
-                onPress={() => run(async () => replaceHome(await api.patch<Home>(`/homes/${h.id}`, { active: !h.active })))}
-              />
-            </Card>
-          ))
-        )}
+              <Txt v="small" color={colors.muted}>
+                {sig.scope}
+              </Txt>
+            </View>
+          ))}
+        </Card>
       </Section>
 
-      <Card style={{ gap: 0, paddingVertical: 4 }}>
-        <LinkRow icon="wallet-outline" label="Credits & history" onPress={() => router.push('/credits')} />
-        <LinkRow icon="document-text-outline" label="Rules & policies" onPress={() => router.push('/policies')} />
-        <LinkRow icon="log-out-outline" label="Sign out" danger onPress={() => void logout()} />
-      </Card>
-
-      <EditSheet visible={editing} me={me} onClose={() => setEditing(false)} onSaved={setUser} />
-      <WindowSheet home={windowFor} onClose={() => setWindowFor(null)} onSaved={replaceHome} />
+      <Section title="Account & privacy">
+        <Card style={{ gap: 12 }}>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <Txt v="small" color={colors.muted}>
+              Private email (never shown publicly)
+            </Txt>
+            <Txt v="label">{me.email}</Txt>
+          </Row>
+          <Row style={{ justifyContent: 'space-between' }}>
+            <Txt v="small" color={colors.muted}>
+              Terms &amp; Privacy consent
+            </Txt>
+            <Txt v="label">{me.consent_terms_version}</Txt>
+          </Row>
+          <Divider />
+          {deletionStatus ? (
+            <Row gap={8}>
+              <Ionicons name="checkmark-circle" size={18} color={colors.teal} />
+              <Txt v="small" color={colors.teal}>
+                Account deletion status: {deletionStatus}
+              </Txt>
+            </Row>
+          ) : (
+            <Button title="Request account deletion" variant="danger" small onPress={requestDeletion} loading={busy} />
+          )}
+          <Button title="Sign out" variant="outline" onPress={() => void logout()} />
+        </Card>
+      </Section>
     </Screen>
-  );
-}
-
-function Stat({ label, value, onPress }: { label: string; value: string; onPress?: () => void }) {
-  return (
-    <Card onPress={onPress} style={{ flex: 1, alignItems: 'center', gap: 2, paddingHorizontal: 6 }}>
-      <Txt v="h3" numberOfLines={1}>
-        {value}
-      </Txt>
-      <Txt v="caption" color={colors.muted}>
-        {label}
-      </Txt>
-    </Card>
-  );
-}
-
-function LinkRow({ icon, label, onPress, danger }: { icon: IconName; label: string; onPress: () => void; danger?: boolean }) {
-  const c = danger ? colors.red : colors.ink;
-  return (
-    <Pressable onPress={onPress} accessibilityRole="button">
-      <Row gap={12} style={{ paddingVertical: 14 }}>
-        <Ionicons name={icon} size={20} color={danger ? colors.red : colors.teal} />
-        <Txt v="medium" color={c} style={{ flex: 1 }}>
-          {label}
-        </Txt>
-        <Ionicons name="chevron-forward" size={18} color={colors.faint} />
-      </Row>
-    </Pressable>
-  );
-}
-
-function EditSheet({ visible, me, onClose, onSaved }: { visible: boolean; me: Me; onClose: () => void; onSaved: (u: Me) => void }) {
-  const [form, setForm] = useState({ name: me.name, city: me.city, bio: me.bio, avatar_url: me.avatar_url });
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const save = async () => {
-    setBusy(true);
-    setErr(null);
-    try {
-      onSaved(await api.patch<Me>('/me', form));
-      onClose();
-    } catch (e) {
-      setErr(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <Sheet visible={visible} title="Edit profile" onClose={onClose}>
-      <Field label="Name" value={form.name} onChangeText={(name) => setForm({ ...form, name })} />
-      <Field label="City" value={form.city} onChangeText={(city) => setForm({ ...form, city })} />
-      <Field label="About you" multiline value={form.bio} onChangeText={(bio) => setForm({ ...form, bio })} />
-      <Field label="Photo URL" autoCapitalize="none" value={form.avatar_url} onChangeText={(avatar_url) => setForm({ ...form, avatar_url })} />
-      <ErrorNote text={err} />
-      <Button title="Save" loading={busy} disabled={!form.name.trim()} onPress={save} />
-    </Sheet>
-  );
-}
-
-function WindowSheet({ home, onClose, onSaved }: { home: Home | null; onClose: () => void; onSaved: (h: Home) => void }) {
-  const [range, setRange] = useState<[string | null, string | null]>(defaultWindow());
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const save = async () => {
-    if (!home || !range[0] || !range[1]) return;
-    setBusy(true);
-    setErr(null);
-    try {
-      onSaved(await api.post<Home>(`/homes/${home.id}/availability`, { start: range[0], end: range[1], min_nights: 2 }));
-      onClose();
-    } catch (e) {
-      setErr(errorText(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <Sheet visible={!!home} title="Add away dates" onClose={onClose}>
-      <Txt color={colors.muted}>Pick the dates your home will be free.</Txt>
-      <RangePicker start={range[0]} end={range[1]} onChange={(s, e) => setRange([s, e])} />
-      <ErrorNote text={err} />
-      <Button title={range[0] && range[1] ? `Add ${fmtRange(range[0], range[1])}` : 'Pick an end date'} loading={busy} disabled={!range[1]} onPress={save} />
-    </Sheet>
   );
 }

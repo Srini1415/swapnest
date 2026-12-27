@@ -1,141 +1,125 @@
-from sqlmodel import Session, func, select
+import os
 
-from .models import Availability, Circle, CircleMember, Home, Review, Swap, User
+from sqlmodel import Session, select
+
+from .models import Offer, OfferStatus, Profile, SignalStatus, SignalType, VerificationSignal
+
+SIGNAL_LABELS: dict[SignalType, dict[str, str]] = {
+    SignalType.email_verified: {
+        "label": "Email verified",
+        "scope": "Confirms control of the account email address.",
+    },
+    SignalType.phone_verified: {
+        "label": "Phone verified",
+        "scope": "Confirms control of a phone number via OTP challenge.",
+    },
+    SignalType.linkedin_connected: {
+        "label": "LinkedIn connected",
+        "scope": "Confirms optional LinkedIn account connection via OIDC, not government ID.",
+    },
+    SignalType.identity_provider: {
+        "label": "Identity provider check",
+        "scope": "Optional third-party identity verification outcome; no raw ID stored.",
+    },
+}
 
 
-def rating_for_user(session: Session, user_id: int) -> tuple[float | None, int]:
-    avg, count = session.exec(
-        select(func.avg(Review.rating), func.count(Review.id)).where(Review.target_user_id == user_id)
-    ).one()
-    return (round(float(avg), 1) if avg is not None else None), int(count)
+def provider_configured(signal_type: SignalType) -> bool:
+    if signal_type == SignalType.email_verified:
+        return bool(os.getenv("SMTP_HOST"))
+    if signal_type == SignalType.phone_verified:
+        return bool(os.getenv("SMS_PROVIDER_KEY"))
+    if signal_type == SignalType.linkedin_connected:
+        return bool(os.getenv("LINKEDIN_CLIENT_ID") and os.getenv("LINKEDIN_CLIENT_SECRET"))
+    if signal_type == SignalType.identity_provider:
+        return bool(os.getenv("IDV_PROVIDER_KEY"))
+    return False
 
 
-def rating_for_home(session: Session, home_id: int) -> tuple[float | None, int]:
-    avg, count = session.exec(
-        select(func.avg(Review.rating), func.count(Review.id)).where(Review.home_id == home_id)
-    ).one()
-    return (round(float(avg), 1) if avg is not None else None), int(count)
+def serialize_signals(session: Session, user_id: str, include_unconfigured: bool = False) -> list[dict]:
+    rows = {
+        s.signal_type: s
+        for s in session.exec(select(VerificationSignal).where(VerificationSignal.user_id == user_id)).all()
+    }
+    result: list[dict] = []
+    for sig_type in (
+        SignalType.email_verified,
+        SignalType.phone_verified,
+        SignalType.linkedin_connected,
+    ):
+        row = rows.get(sig_type)
+        meta = SIGNAL_LABELS[sig_type]
+        configured = provider_configured(sig_type)
+        if row:
+            result.append(
+                {
+                    "signal_type": sig_type.value,
+                    "label": meta["label"],
+                    "scope": meta["scope"],
+                    "status": row.status.value,
+                    "issuer": row.issuer,
+                    "verified_at": row.verified_at.isoformat() if row.verified_at else None,
+                    "expires_at": row.expires_at.isoformat() if row.expires_at else None,
+                    "provider_configured": configured,
+                }
+            )
+        elif include_unconfigured:
+            result.append(
+                {
+                    "signal_type": sig_type.value,
+                    "label": meta["label"],
+                    "scope": meta["scope"],
+                    "status": "unavailable" if not configured else SignalStatus.pending.value,
+                    "issuer": None,
+                    "verified_at": None,
+                    "expires_at": None,
+                    "provider_configured": configured,
+                }
+            )
+    return result
 
 
-def user_circles(session: Session, user_id: int) -> list[dict]:
+def completed_exchanges_count(session: Session, user_id: str) -> int:
     rows = session.exec(
-        select(Circle).join(CircleMember, CircleMember.circle_id == Circle.id).where(CircleMember.user_id == user_id)
+        select(Offer).where(Offer.requester_id == user_id, Offer.status == OfferStatus.completed)
     ).all()
-    return [{"id": c.id, "name": c.name, "private": c.private} for c in rows]
+    return len(rows)
 
 
-def user_public(session: Session, user: User) -> dict:
-    rating, count = rating_for_user(session, user.id)
-    completed = session.exec(
-        select(func.count(Swap.id)).where(
-            ((Swap.guest_id == user.id) | (Swap.host_id == user.id)) & (Swap.status == "completed")
-        )
-    ).one()
+def profile_private(session: Session, user: Profile) -> dict:
     return {
         "id": user.id,
-        "name": user.name,
-        "bio": user.bio,
+        "email": user.email,
+        "display_name": user.display_name,
         "avatar_url": user.avatar_url,
+        "bio": user.bio,
         "city": user.city,
-        "verified": user.verified,
-        "rating": rating,
-        "review_count": count,
-        "completed_swaps": int(completed),
-        "circles": user_circles(session, user.id),
-        "member_since": user.created_at.date().isoformat(),
+        "zip_code": user.zip_code,
+        "neighborhood": user.neighborhood,
+        "rounded_lat": user.rounded_lat,
+        "rounded_lng": user.rounded_lng,
+        "account_status": user.account_status.value,
+        "role": user.role.value,
+        "is_adult_confirmed": user.is_adult_confirmed,
+        "consent_terms_version": user.consent_terms_version,
+        "consent_privacy_version": user.consent_privacy_version,
+        "accepted_terms_at": user.accepted_terms_at.isoformat() if user.accepted_terms_at else None,
+        "member_since": user.created_at.isoformat(),
+        "completed_exchanges_count": completed_exchanges_count(session, user.id),
+        "verification_signals": serialize_signals(session, user.id, include_unconfigured=True),
     }
 
 
-def user_private(session: Session, user: User) -> dict:
-    data = user_public(session, user)
-    data.update({"email": user.email, "credits": user.credits, "accepted_terms": user.accepted_terms_at is not None})
-    return data
-
-
-def availability_out(a: Availability) -> dict:
-    return {"id": a.id, "start": a.start.isoformat(), "end": a.end.isoformat(), "min_nights": a.min_nights}
-
-
-def home_out(session: Session, home: Home, owner: bool = True) -> dict:
-    rating, count = rating_for_home(session, home.id)
-    avail = session.exec(select(Availability).where(Availability.home_id == home.id).order_by(Availability.start)).all()
-    data = {
-        "id": home.id,
-        "owner_id": home.owner_id,
-        "title": home.title,
-        "description": home.description,
-        "city": home.city,
-        "state": home.state,
-        "bedrooms": home.bedrooms,
-        "bathrooms": home.bathrooms,
-        "sleeps": home.sleeps,
-        "credits_per_night": home.credits_per_night,
-        "photos": home.photos,
-        "amenities": home.amenities,
-        "house_rules": home.house_rules,
-        "house_rules_note": home.house_rules_note,
-        "car_included": home.car_included,
-        "pet_care": home.pet_care,
-        "insured": home.insured,
-        "active": home.active,
-        "rating": rating,
-        "review_count": count,
-        "availability": [availability_out(a) for a in avail],
-    }
-    if owner:
-        data["owner"] = user_public(session, session.get(User, home.owner_id))
-    return data
-
-
-def home_brief(session: Session, home: Home) -> dict:
-    rating, count = rating_for_home(session, home.id)
-    owner = session.get(User, home.owner_id)
+def profile_public(session: Session, user: Profile) -> dict:
+    """Public profile: never exposes email, password hash, phone, or exact coordinates."""
     return {
-        "id": home.id,
-        "title": home.title,
-        "city": home.city,
-        "state": home.state,
-        "photo": home.photos[0] if home.photos else None,
-        "bedrooms": home.bedrooms,
-        "bathrooms": home.bathrooms,
-        "sleeps": home.sleeps,
-        "credits_per_night": home.credits_per_night,
-        "car_included": home.car_included,
-        "pet_care": home.pet_care,
-        "rating": rating,
-        "review_count": count,
-        "owner": {"id": owner.id, "name": owner.name, "avatar_url": owner.avatar_url, "verified": owner.verified},
-    }
-
-
-def swap_out(session: Session, swap: Swap, viewer_id: int) -> dict:
-    home = session.get(Home, swap.home_id)
-    guest = session.get(User, swap.guest_id)
-    host = session.get(User, swap.host_id)
-    my_review = session.exec(
-        select(Review).where(Review.swap_id == swap.id, Review.author_id == viewer_id)
-    ).first()
-    return {
-        "id": swap.id,
-        "status": swap.status,
-        "role": "guest" if viewer_id == swap.guest_id else "host",
-        "start": swap.start.isoformat(),
-        "end": swap.end.isoformat(),
-        "nights": swap.nights,
-        "credits": swap.credits,
-        "note": swap.note,
-        "chain_id": swap.chain_id,
-        "guest_signed": swap.guest_signed,
-        "host_signed": swap.host_signed,
-        "checkin_done": swap.checkin_done,
-        "checkout_done": swap.checkout_done,
-        "cancelled_by": swap.cancelled_by,
-        "refund": swap.refund,
-        "reviewed": my_review is not None,
-        "created_at": swap.created_at.isoformat(),
-        "home": home_brief(session, home),
-        "house_rules": home.house_rules,
-        "house_rules_note": home.house_rules_note,
-        "guest": {"id": guest.id, "name": guest.name, "avatar_url": guest.avatar_url, "verified": guest.verified},
-        "host": {"id": host.id, "name": host.name, "avatar_url": host.avatar_url, "verified": host.verified},
+        "id": user.id,
+        "display_name": user.display_name,
+        "avatar_url": user.avatar_url,
+        "bio": user.bio,
+        "city": user.city,
+        "neighborhood": user.neighborhood,
+        "member_since": user.created_at.isoformat(),
+        "completed_exchanges_count": completed_exchanges_count(session, user.id),
+        "verification_signals": serialize_signals(session, user.id, include_unconfigured=False),
     }

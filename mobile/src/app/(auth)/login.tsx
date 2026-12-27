@@ -33,25 +33,35 @@ export default function Login() {
       </View>
       <View style={{ gap: 6 }}>
         <Txt v="h1">Welcome back</Txt>
-        <Txt color={colors.muted}>Sign in to see your swaps and messages.</Txt>
+        <Txt color={colors.muted}>Sign in to your Charlotte neighborhood account.</Txt>
       </View>
-      <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" placeholder="you@example.com" />
+      <Field
+        label="Email"
+        value={email}
+        onChangeText={setEmail}
+        autoCapitalize="none"
+        keyboardType="email-address"
+        autoComplete="email"
+        placeholder="you@example.com"
+      />
       <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry placeholder="••••••••" onSubmitEditing={submit} />
       <ErrorNote text={error} />
-      <Button title="Sign in" onPress={submit} loading={busy} disabled={!email || !password} />
-      <Pressable
-        onPress={() => {
-          setEmail('srini@example.com');
-          setPassword('password123');
-        }}
-        style={{ backgroundColor: colors.tealSoft, padding: 14, borderRadius: 16 }}>
-        <Txt v="label" color={colors.teal}>
-          Trying it out?
-        </Txt>
-        <Txt v="small" color={colors.teal}>
-          Tap to fill the demo account: srini@example.com / password123
-        </Txt>
-      </Pressable>
+      <Button title="Sign in" onPress={submit} loading={busy} disabled={!email.trim() || !password} />
+      {__DEV__ && (
+        <Pressable
+          onPress={() => {
+            setEmail('srini@example.com');
+            setPassword('password123');
+          }}
+          style={{ backgroundColor: colors.tealSoft, padding: 14, borderRadius: 16 }}>
+          <Txt v="label" color={colors.teal}>
+            Dev sample account (requires SEED_ON_START=1)
+          </Txt>
+          <Txt v="small" color={colors.teal}>
+            Tap to fill: srini@example.com / password123
+          </Txt>
+        </Pressable>
+      )}
       <Pressable onPress={() => router.replace('/signup')}>
         <Txt v="label" color={colors.teal} center>
           New here? Create an account

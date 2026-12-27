@@ -1,78 +1,78 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 
 import { BackHeader } from '@/components/BackHeader';
-import { HomeCard } from '@/components/HomeCard';
-import { Avatar, Card, Chip, ErrorNote, Loading, Row, Screen, Section, Stars, Txt } from '@/components/ui';
-import { useLoad } from '@/hooks/useLoad';
+import { Avatar, Card, Chip, ErrorNote, Loading, Row, Screen, Section, Txt } from '@/components/ui';
 import { api } from '@/lib/api';
-import { plural, shortDate } from '@/lib/format';
+import { errorText } from '@/lib/notify';
 import { colors } from '@/lib/theme';
-import type { PublicProfile } from '@/lib/types';
+import type { ProfilePublic } from '@/lib/types';
 
-export default function Member() {
+export default function MemberProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { data: u, error } = useLoad(() => api.get<PublicProfile>(`/users/${id}`), [id]);
+  const [profile, setProfile] = useState<ProfilePublic | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
+    api
+      .get<ProfilePublic>(`/profiles/${id}`)
+      .then((res) => {
+        if (active) setProfile(res);
+      })
+      .catch((e) => {
+        if (active) setError(errorText(e));
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [id]);
+
+  if (loading) return <Loading />;
 
   return (
     <Screen>
-      <BackHeader title={u?.name ?? 'Member'} />
+      <BackHeader title="Neighbor profile" />
       <ErrorNote text={error} />
-      {!u ? (
-        <Loading />
-      ) : (
+      {profile && (
         <>
-          <Card style={{ alignItems: 'center', gap: 8 }}>
-            <Avatar uri={u.avatar_url} size={88} />
-            <Row gap={6}>
-              <Txt v="h2">{u.name}</Txt>
-              {u.verified && <Ionicons name="checkmark-circle" size={20} color={colors.teal} />}
-            </Row>
-            <Txt color={colors.muted}>
-              {u.city ? `${u.city} · ` : ''}Member since {shortDate(u.member_since)}
-            </Txt>
-            <Row gap={16}>
-              <Row gap={4}>
-                <Stars value={Math.round(u.rating ?? 0)} />
+          <Card style={{ gap: 12 }}>
+            <Row gap={14}>
+              <Avatar uri={profile.avatar_url} size={60} />
+              <View style={{ flex: 1, gap: 2 }}>
+                <Txt v="h2">{profile.display_name}</Txt>
                 <Txt v="small" color={colors.muted}>
-                  {u.rating ? u.rating.toFixed(1) : 'New'} ({u.review_count})
+                  {[profile.neighborhood, profile.city].filter(Boolean).join(' · ')}
                 </Txt>
-              </Row>
-              <Txt v="small" color={colors.muted}>
-                {plural(u.completed_swaps, 'swap')} completed
-              </Txt>
+                <Txt v="small" color={colors.faint}>
+                  Member since {new Date(profile.member_since).getFullYear()} · {profile.completed_exchanges_count} completed exchanges
+                </Txt>
+              </View>
             </Row>
-            {!!u.bio && <Txt center>{u.bio}</Txt>}
-            {u.circles.length > 0 && (
-              <Row gap={6} style={{ flexWrap: 'wrap', justifyContent: 'center' }}>
-                {u.circles.map((c) => (
-                  <Chip key={c.id} tone="mint" icon={c.private ? 'lock-closed' : 'people'} label={c.name} />
-                ))}
-              </Row>
-            )}
+            {!!profile.bio && <Txt v="body">{profile.bio}</Txt>}
           </Card>
-          <Section title={`Homes (${u.homes.length})`}>
-            {u.homes.length === 0 && <Txt color={colors.muted}>No active homes.</Txt>}
-            {u.homes.map((h) => (
-              <HomeCard key={h.id} home={h} onPress={() => router.push({ pathname: '/home/[id]', params: { id: h.id } })} />
-            ))}
-          </Section>
-          <Section title="Reviews">
-            {u.reviews.length === 0 && <Txt color={colors.muted}>No reviews yet.</Txt>}
-            {u.reviews.map((r) => (
-              <Card key={r.id} style={{ gap: 6 }}>
-                <Row style={{ justifyContent: 'space-between' }}>
-                  <Txt v="h3">{r.author_name}</Txt>
-                  <Stars value={r.rating} />
-                </Row>
-                {!!r.body && (
-                  <View>
-                    <Txt>{r.body}</Txt>
-                  </View>
-                )}
-              </Card>
-            ))}
+
+          <Section title="Verification signals">
+            <Card style={{ gap: 8 }}>
+              {profile.verification_signals.length === 0 ? (
+                <Txt v="small" color={colors.muted}>
+                  No verification signals on file yet.
+                </Txt>
+              ) : (
+                profile.verification_signals.map((sig) => (
+                  <Row key={sig.signal_type} style={{ justifyContent: 'space-between' }}>
+                    <Txt v="medium">{sig.label}</Txt>
+                    <Chip label={sig.status} tone={sig.status === 'verified' ? 'mint' : 'gray'} />
+                  </Row>
+                ))
+              )}
+            </Card>
           </Section>
         </>
       )}

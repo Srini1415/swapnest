@@ -11,7 +11,7 @@
       "icon": "./assets/expo.icon",
       "bundleIdentifier": "com.srini1415.swapnest",
       "infoPlist": {
-        "NSPhotoLibraryUsageDescription": "SwapNest uses your photos so you can add pictures of your home to a listing."
+        "NSPhotoLibraryUsageDescription": "SwapNest uses your photos so you can attach pictures to local listings."
       }
     },
     "android": {
@@ -42,7 +42,7 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "SwapNest uses your photos so you can add pictures of your home to a listing."
+          "photosPermission": "SwapNest uses your photos so you can attach pictures to local listings."
         }
       ]
     ],
