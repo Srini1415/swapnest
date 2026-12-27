@@ -1,11 +1,12 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import or_
 from sqlmodel import Session, select
 
 from .. import matching
 from ..db import get_session
-from ..models import CreditTxn, Home, Message, Report, Review, Swap, User
+from ..models import CreditTxn, Home, Message, Report, Review, Swap, User, UserBlock
 from ..policy import HOST_CANCEL_PENALTY, guest_refund
 from ..schemas import ChainProposeIn, MessageIn, ReportIn, ReviewIn, SwapIn
 from ..security import current_user
@@ -23,10 +24,26 @@ def _move_credits(session: Session, user_id: int, amount: int, reason: str, swap
     session.add(CreditTxn(user_id=user_id, amount=amount, reason=reason, swap_id=swap_id))
 
 
+def _is_blocked_pair(session: Session, a: int, b: int) -> bool:
+    return (
+        session.exec(
+            select(UserBlock).where(
+                or_(
+                    (UserBlock.blocker_id == a) & (UserBlock.blocked_id == b),
+                    (UserBlock.blocker_id == b) & (UserBlock.blocked_id == a),
+                )
+            )
+        ).first()
+        is not None
+    )
+
+
 def _swap_for(session: Session, swap_id: int, user: User) -> Swap:
     swap = session.get(Swap, swap_id)
     if not swap or user.id not in (swap.guest_id, swap.host_id):
         raise HTTPException(404, "Swap not found")
+    if _is_blocked_pair(session, swap.guest_id, swap.host_id):
+        raise HTTPException(403, "Interaction is blocked")
     return swap
 
 
@@ -38,6 +55,8 @@ def _require(cond: bool, msg: str, code: int = 400) -> None:
 def _new_swap(session: Session, guest: User, home: Home, start, end, note: str, chain_id: str | None = None) -> Swap:
     _require(home.active, "This home is not taking requests right now")
     _require(home.owner_id != guest.id, "You can't request your own home")
+    if _is_blocked_pair(session, guest.id, home.owner_id):
+        raise HTTPException(403, "Interaction is blocked")
     _require(end > start, "Check-out must be after check-in")
     _require(matching.is_available(session, home.id, start, end), "Those dates aren't open for this home")
     nights = (end - start).days
