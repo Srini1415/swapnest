@@ -42,8 +42,6 @@ def _swap_for(session: Session, swap_id: int, user: User) -> Swap:
     swap = session.get(Swap, swap_id)
     if not swap or user.id not in (swap.guest_id, swap.host_id):
         raise HTTPException(404, "Swap not found")
-    if _is_blocked_pair(session, swap.guest_id, swap.host_id):
-        raise HTTPException(403, "Interaction is blocked")
     return swap
 
 
@@ -223,6 +221,8 @@ def complete(swap_id: int, user: User = Depends(current_user), session: Session 
 @router.get("/swaps/{swap_id}/messages")
 def messages(swap_id: int, user: User = Depends(current_user), session: Session = Depends(get_session)):
     swap = _swap_for(session, swap_id, user)
+    if _is_blocked_pair(session, swap.guest_id, swap.host_id):
+        raise HTTPException(403, "Interaction is blocked")
     rows = session.exec(select(Message).where(Message.swap_id == swap.id).order_by(Message.created_at, Message.id)).all()
     return [
         {"id": m.id, "body": m.body, "sender_id": m.sender_id, "mine": m.sender_id == user.id, "created_at": m.created_at.isoformat()}
@@ -235,6 +235,8 @@ def send_message(
     swap_id: int, data: MessageIn, user: User = Depends(current_user), session: Session = Depends(get_session)
 ):
     swap = _swap_for(session, swap_id, user)
+    if _is_blocked_pair(session, swap.guest_id, swap.host_id):
+        raise HTTPException(403, "Interaction is blocked")
     m = Message(swap_id=swap.id, sender_id=user.id, body=data.body.strip())
     session.add(m)
     session.commit()
