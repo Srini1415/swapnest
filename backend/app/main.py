@@ -1,11 +1,12 @@
 import logging
 import os
 import time
+import uuid
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 
 from .db import APP_ENV, check_db_health, db_backend_name, init_db
 from .logging_config import configure_logging
@@ -33,7 +34,10 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="SwapNest API", version="1.0.0", lifespan=lifespan)
 
-origins = [o.strip() for o in os.getenv("CORS_ORIGINS", "*").split(",") if o.strip()]
+raw_origins = os.getenv("CORS_ORIGINS", "*" if APP_ENV == "development" else "").strip()
+origins = [o.strip() for o in raw_origins.split(",") if o.strip()]
+if APP_ENV in ("staging", "production") and (not origins or "*" in origins):
+    raise RuntimeError(f"APP_ENV={APP_ENV} requires explicit CORS_ORIGINS (wildcard '*' is forbidden).")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
@@ -43,17 +47,42 @@ app.add_middleware(
 )
 
 
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    req_id = getattr(request.state, "request_id", uuid.uuid4().hex[:12])
+    logger.error(
+        "unhandled_exception",
+        extra={
+            "request_id": req_id,
+            "method": request.method,
+            "path": request.url.path,
+            "error_type": type(exc).__name__,
+        },
+    )
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Internal server error", "request_id": req_id},
+    )
+
+
 @app.middleware("http")
 async def security_headers_and_request_log(request: Request, call_next):
+    req_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex[:12]
+    request.state.request_id = req_id
     start = time.perf_counter()
     response = await call_next(request)
     duration_ms = round((time.perf_counter() - start) * 1000, 2)
+    response.headers["X-Request-ID"] = req_id
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
+    if APP_ENV in ("staging", "production"):
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     logger.info(
         "http_request",
         extra={
+            "request_id": req_id,
             "method": request.method,
             "path": request.url.path,
             "status_code": response.status_code,
@@ -80,7 +109,7 @@ app.include_router(policies.router)
 @app.get("/health")
 def health():
     db_ok = check_db_health()
-    return {
+    payload = {
         "ok": db_ok,
         "app": "swapnest",
         "version": "1.0.0",
@@ -89,6 +118,7 @@ def health():
         "db_healthy": db_ok,
         "storage_backend": storage_backend_name(),
     }
+    return JSONResponse(status_code=200 if db_ok else 503, content=payload)
 
 
 @app.get("/policy")

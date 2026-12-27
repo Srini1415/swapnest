@@ -252,3 +252,67 @@ def test_migrations_idempotent_and_data_migration_preserves_credits(tmp_path):
     assert summary["user"][0] == summary["user"][1] == 6
     assert summary["home"][0] == summary["home"][1] == 6
     assert summary["community_listings"][0] == summary["community_listings"][1] == 3
+
+
+def test_production_hardening_headers_logging_and_guards(client, monkeypatch):
+    import json
+    import logging
+    import os
+    import subprocess
+    import sys
+
+    from app import main as main_mod
+    from app.logging_config import JsonFormatter
+
+    c, _ = client
+    r = c.get("/health")
+    assert r.status_code == 200
+    assert r.headers.get("X-Request-ID")
+    assert r.headers.get("X-Content-Type-Options") == "nosniff"
+    assert r.headers.get("X-Frame-Options") == "DENY"
+    assert r.headers.get("Permissions-Policy")
+
+    # /health returns 503 when database health check fails
+    monkeypatch.setattr(main_mod, "check_db_health", lambda: False)
+    unhealthy = c.get("/health")
+    assert unhealthy.status_code == 503
+    assert unhealthy.json()["ok"] is False
+
+    # JSON formatter keeps structured request fields and redacts sensitive keys
+    fmt = JsonFormatter()
+    rec = logging.LogRecord("swapnest.api", logging.INFO, __file__, 1, "http_request", (), None)
+    rec.method = "GET"
+    rec.path = "/health"
+    rec.status_code = 200
+    rec.request_id = "req-123"
+    rec.extra_data = {"password": "secret", "service_role_key": "abc", "safe": "ok"}
+    parsed = json.loads(fmt.format(rec))
+    assert parsed["method"] == "GET"
+    assert parsed["request_id"] == "req-123"
+    assert parsed["password"] == "[REDACTED]"
+    assert parsed["service_role_key"] == "[REDACTED]"
+    assert parsed["safe"] == "ok"
+
+    # Production guards fail closed on SQLite, weak SECRET_KEY, and wildcard CORS
+    env_sqlite = {**os.environ, "APP_ENV": "production", "DATABASE_URL": "sqlite:///./bad.db"}
+    p1 = subprocess.run([sys.executable, "-c", "import app.db"], env=env_sqlite, capture_output=True, text=True)
+    assert p1.returncode != 0 and "PostgreSQL" in p1.stderr
+
+    env_weak = {
+        **os.environ,
+        "APP_ENV": "production",
+        "DATABASE_URL": "postgresql://u:p@localhost:5432/db",
+        "SECRET_KEY": "short",
+    }
+    p2 = subprocess.run([sys.executable, "-c", "import app.security"], env=env_weak, capture_output=True, text=True)
+    assert p2.returncode != 0 and "SECRET_KEY" in p2.stderr
+
+    env_cors = {
+        **os.environ,
+        "APP_ENV": "production",
+        "DATABASE_URL": "postgresql://u:p@localhost:5432/db",
+        "SECRET_KEY": "a" * 40,
+        "CORS_ORIGINS": "*",
+    }
+    p3 = subprocess.run([sys.executable, "-c", "import app.main"], env=env_cors, capture_output=True, text=True)
+    assert p3.returncode != 0 and "CORS_ORIGINS" in p3.stderr

@@ -21,6 +21,8 @@ jobs:
       - run: pytest -q
       - name: Verify SQL migration runner
         run: DATABASE_URL=sqlite:///./ci_check.db python scripts/migrate.py && rm -f ci_check.db
+      - name: Verify backup & restore scripts syntax
+        run: bash -n scripts/backup.sh scripts/restore.sh
 
   mobile:
     runs-on: ubuntu-latest
@@ -37,5 +39,6 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npx expo lint
+      - run: npx expo-doctor
       - name: Verify Expo Web static export (Render Static Site)
         run: npx expo export --platform web
