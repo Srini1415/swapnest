@@ -20,7 +20,7 @@ const POST_OPTIONS: {
     desc: 'Moving a sofa, yard work, quick handyman help — free & capacity-limited.',
     badge: 'Free · 0 credits',
     icon: 'hand-left-outline',
-    href: '/community/new',
+    href: '/community/new?type=help_request',
   },
   {
     key: 'giveaway',
@@ -28,7 +28,7 @@ const POST_OPTIONS: {
     desc: 'Pass along furniture, plants, books, or gear to a nearby neighbor.',
     badge: 'Free · 0 credits',
     icon: 'gift-outline',
-    href: '/community/new',
+    href: '/community/new?type=giveaway',
   },
   {
     key: 'swap',
@@ -36,7 +36,7 @@ const POST_OPTIONS: {
     desc: 'Trade an item you have for something you need locally.',
     badge: 'Free · 0 credits',
     icon: 'swap-horizontal-outline',
-    href: '/community/new',
+    href: '/community/new?type=swap',
   },
   {
     key: 'borrow',
@@ -44,7 +44,7 @@ const POST_OPTIONS: {
     desc: 'Share drills, ladders, camping gear, or kitchen equipment.',
     badge: 'Free · 0 credits',
     icon: 'construct-outline',
-    href: '/community/new',
+    href: '/community/new?type=borrow',
   },
   {
     key: 'help_offer',
@@ -52,7 +52,7 @@ const POST_OPTIONS: {
     desc: 'Share a skill or lend a hand on weekends in your neighborhood.',
     badge: 'Free · 0 credits',
     icon: 'heart-outline',
-    href: '/community/new',
+    href: '/community/new?type=help_offer',
   },
   {
     key: 'home',

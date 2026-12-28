@@ -303,13 +303,28 @@ export default function Explore() {
         })}
       </ScrollView>
 
-      <Row style={{ justifyContent: 'space-between', paddingTop: 4 }}>
+      <Row style={{ justifyContent: 'space-between', paddingTop: 4, flexWrap: 'wrap', gap: 8 }}>
         <Txt v="h3">
           {search ? `Results for “${search}”` : 'Happening around you'}
         </Txt>
-        <Txt v="small" color={colors.muted}>
-          {items.length} {items.length === 1 ? 'post' : 'posts'}
-        </Txt>
+        <Row gap={10}>
+          {showTopNav && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Neighborhood: ${neighborhood}`}
+              onPress={() => setShowAreaPicker((v) => !v)}
+              style={styles.areaPill}>
+              <Ionicons name="location-outline" size={14} color={colors.violet} />
+              <Txt v="small" color={colors.ink} numberOfLines={1}>
+                {neighborhood}
+              </Txt>
+              <Ionicons name="chevron-down" size={13} color={colors.muted} />
+            </Pressable>
+          )}
+          <Txt v="small" color={colors.muted}>
+            {items.length} {items.length === 1 ? 'post' : 'posts'}
+          </Txt>
+        </Row>
       </Row>
 
       <ErrorNote text={error} />
@@ -323,26 +338,29 @@ export default function Explore() {
       const catKey = c.listing_type as CategoryKey;
       return (
         <View style={[styles.gridCell, { flex: 1 / columns }]}>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.push(`/community/${c.id}`)}
-            style={({ pressed }) => [styles.postCard, pressed && { opacity: 0.92 }]}>
-            {c.photos?.[0] ? (
-              <Image
-                source={{ uri: c.photos[0].startsWith('/') ? `${API_URL}${c.photos[0]}` : c.photos[0] }}
-                style={styles.cardThumb}
-                contentFit="cover"
-                transition={150}
-              />
-            ) : (
-              <View style={[styles.cardThumbPlaceholder, { backgroundColor: CATEGORY_META[catKey]?.bg ?? colors.surface }]}>
-                <Ionicons
-                  name={(CATEGORY_META[catKey]?.icon ?? 'heart-outline') as IconName}
-                  size={28}
-                  color={CATEGORY_META[catKey]?.fg ?? colors.violet}
+          <View style={styles.postCard}>
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel={`Open ${c.title}`}
+              onPress={() => router.push(`/community/${c.id}`)}
+              style={({ pressed }) => [pressed && { opacity: 0.92 }]}>
+              {c.photos?.[0] ? (
+                <Image
+                  source={{ uri: c.photos[0].startsWith('/') ? `${API_URL}${c.photos[0]}` : c.photos[0] }}
+                  style={styles.cardThumb}
+                  contentFit="cover"
+                  transition={150}
                 />
-              </View>
-            )}
+              ) : (
+                <View style={[styles.cardThumbPlaceholder, { backgroundColor: CATEGORY_META[catKey]?.bg ?? colors.surface }]}>
+                  <Ionicons
+                    name={(CATEGORY_META[catKey]?.icon ?? 'heart-outline') as IconName}
+                    size={28}
+                    color={CATEGORY_META[catKey]?.fg ?? colors.violet}
+                  />
+                </View>
+              )}
+            </Pressable>
             <View style={styles.cardBody}>
               <Row style={{ justifyContent: 'space-between' }}>
                 <CategoryBadge category={catKey} compact />
@@ -358,12 +376,17 @@ export default function Explore() {
                   />
                 </Pressable>
               </Row>
-              <Txt v="h3" numberOfLines={2}>
-                {c.title}
-              </Txt>
-              <Txt v="small" color={colors.muted} numberOfLines={2}>
-                {c.description}
-              </Txt>
+              <Pressable
+                accessibilityRole="link"
+                onPress={() => router.push(`/community/${c.id}`)}
+                style={{ gap: 4 }}>
+                <Txt v="h3" numberOfLines={2}>
+                  {c.title}
+                </Txt>
+                <Txt v="small" color={colors.muted} numberOfLines={2}>
+                  {c.description}
+                </Txt>
+              </Pressable>
               <View style={styles.cardMeta}>
                 <Txt v="caption" color={colors.muted} numberOfLines={1} style={{ textTransform: 'none', flex: 1 }}>
                   {c.neighborhood || c.city} · Free
@@ -385,7 +408,7 @@ export default function Explore() {
                 </Pressable>
               </View>
             </View>
-          </Pressable>
+          </View>
         </View>
       );
     }

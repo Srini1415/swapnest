@@ -314,7 +314,7 @@ def list_offers_for_listing(
     session: Session = Depends(get_session),
 ):
     listing = session.get(CommunityListing, listing_id)
-    if not listing:
+    if not listing or _is_blocked_pair(session, user.id, listing.owner_id):
         raise HTTPException(404, "Listing not found")
     if listing.owner_id == user.id:
         rows = session.exec(
@@ -329,8 +329,6 @@ def list_offers_for_listing(
             CommunityOffer.requester_id == user.id,
         )
     ).all()
-    if not rows:
-        raise HTTPException(403, "Only the listing owner or offer participant can view offers")
     return [community_offer_out(session, r, user.id) for r in rows]
 
 

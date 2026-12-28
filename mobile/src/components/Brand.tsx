@@ -24,10 +24,8 @@ export function SwapNestLogo({ compact = false }: { compact?: boolean }) {
   return (
     <View style={styles.logoWrap} accessibilityRole="header" accessibilityLabel="SwapNest">
       <View style={styles.houseBadge}>
-        <Ionicons name="home" size={18} color={colors.violet} style={styles.houseOutline} />
-        <View style={styles.houseFill}>
-          <Ionicons name="heart" size={13} color={colors.white} />
-        </View>
+        <Ionicons name="home" size={26} color={colors.violet} />
+        <Ionicons name="heart" size={10} color={colors.white} style={styles.houseHeart} />
       </View>
       {!compact && (
         <Text style={styles.wordmark}>
@@ -118,15 +116,14 @@ export function NeighborhoodIllustration({ compact = false }: { compact?: boolea
 const styles = StyleSheet.create({
   logoWrap: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   houseBadge: {
-    width: 34,
-    height: 34,
+    width: 36,
+    height: 36,
     borderRadius: 11,
-    backgroundColor: colors.violet,
+    backgroundColor: colors.violetSoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  houseOutline: { position: 'absolute', opacity: 0 },
-  houseFill: { alignItems: 'center', justifyContent: 'center' },
+  houseHeart: { position: 'absolute', top: 15 },
   wordmark: { fontFamily: fonts.extrabold, fontSize: 20, letterSpacing: -0.5 },
   catBadge: {
     flexDirection: 'row',
