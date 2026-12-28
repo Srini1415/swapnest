@@ -40,11 +40,19 @@ const POST_OPTIONS: {
   },
   {
     key: 'borrow',
-    title: 'Borrow or lend a tool',
-    desc: 'Share drills, ladders, camping gear, or kitchen equipment.',
+    title: 'Borrow a tool or item',
+    desc: 'Ask to borrow a drill, ladder, camping gear, or kitchen equipment.',
     badge: 'Free · 0 credits',
     icon: 'construct-outline',
     href: '/community/new?type=borrow',
+  },
+  {
+    key: 'lend',
+    title: 'Lend a tool or item',
+    desc: 'Offer tools, ladders, or gear for neighbors to borrow and return.',
+    badge: 'Free · 0 credits',
+    icon: 'build-outline',
+    href: '/community/new?type=lend',
   },
   {
     key: 'help_offer',
