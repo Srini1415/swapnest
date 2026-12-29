@@ -26,15 +26,16 @@ import {
 import { Avatar, Button, Empty, ErrorNote, Row, SkeletonGrid, Txt, type IconName } from '@/components/ui';
 import { API_URL, api, qs } from '@/lib/api';
 import { useMe } from '@/lib/auth';
+import { notify } from '@/lib/notify';
 import { CATEGORY_META, colors, fonts, gradients, radius, shadow, spacing, type CategoryKey } from '@/lib/theme';
 import type { CommunityListing, NotificationSummary, SearchResult } from '@/lib/types';
 
 type FeedFilter = 'all' | CategoryKey;
 
 const TRENDING_SHORTCUTS: { label: string; icon: IconName; filter: FeedFilter; tintBg: string; tintFg: string }[] = [
-  { label: 'Free today', icon: 'gift-outline', filter: 'giveaway', tintBg: colors.giveawayBg, tintFg: colors.giveawayFg },
-  { label: 'Tools to borrow', icon: 'construct-outline', filter: 'borrow', tintBg: colors.borrowBg, tintFg: colors.borrowFg },
-  { label: 'Weekend help', icon: 'hand-left-outline', filter: 'help_request', tintBg: colors.helpReqBg, tintFg: colors.helpReqFg },
+  { label: 'Free giveaways', icon: 'gift-outline', filter: 'giveaway', tintBg: colors.giveawayBg, tintFg: colors.giveawayFg },
+  { label: 'Borrow & lend', icon: 'construct-outline', filter: 'borrow', tintBg: colors.borrowBg, tintFg: colors.borrowFg },
+  { label: 'Neighbor help', icon: 'hand-left-outline', filter: 'help_request', tintBg: colors.helpReqBg, tintFg: colors.helpReqFg },
   { label: 'Local swaps', icon: 'swap-horizontal-outline', filter: 'swap', tintBg: colors.swapBg, tintFg: colors.swapFg },
   { label: 'Available homes', icon: 'home-outline', filter: 'home', tintBg: colors.homeBg, tintFg: colors.homeFg },
 ];
@@ -412,13 +413,22 @@ export default function Explore() {
   );
 
   const shareListing = async (c: CommunityListing) => {
+    const shareText = `${c.title} — ${c.neighborhood || c.city} on SwapNest`;
+    const shareUrl = typeof window !== 'undefined' ? `${window.location.origin}/community/${c.id}` : '';
     try {
-      await Share.share({
-        title: c.title,
-        message: `${c.title} — ${c.neighborhood || c.city} on SwapNest`,
-      });
-    } catch {
-      /* user cancelled */
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        await navigator.share({ title: c.title, text: shareText, url: shareUrl || undefined });
+        return;
+      }
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareUrl ? `${shareText}\n${shareUrl}` : shareText);
+        notify('Link copied', 'Post link copied to your clipboard.');
+        return;
+      }
+      await Share.share({ title: c.title, message: shareUrl ? `${shareText}\n${shareUrl}` : shareText });
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') return;
+      notify('Share link', shareUrl || shareText);
     }
   };
 
