@@ -216,6 +216,9 @@ def seed(session: Session) -> None:
             schedule_note="Saturday 10:00 AM",
             duration_minutes=30,
             help_capacity=2,
+            photos_json=json.dumps([
+                "https://images.unsplash.com/photo-1555041469-a586c61ea9bc?auto=format&fit=crop&w=900&q=80",
+            ]),
         ),
         CommunityListing(
             owner_id=meera.id,
@@ -229,6 +232,9 @@ def seed(session: Session) -> None:
             schedule_note="Weekends or evenings",
             offered_item="20V Cordless Drill + Bits",
             help_capacity=1,
+            photos_json=json.dumps([
+                "https://images.unsplash.com/photo-1504148455328-c376907d081c?auto=format&fit=crop&w=900&q=80",
+            ]),
         ),
         CommunityListing(
             owner_id=dan.id,
@@ -241,6 +247,58 @@ def seed(session: Session) -> None:
             neighborhood="Plaza Midwood",
             offered_item="Oak side table",
             help_capacity=1,
+            photos_json=json.dumps([
+                "https://images.unsplash.com/photo-1532372320572-cda25653a26d?auto=format&fit=crop&w=900&q=80",
+            ]),
+        ),
+        CommunityListing(
+            owner_id=priya.id,
+            listing_type="swap",
+            category="garden",
+            title="Swap potted monstera for patio herbs",
+            description="Healthy rooted monstera in a ceramic planter — happy to trade for basil, rosemary, or mint.",
+            city="Charlotte, NC",
+            zip_code="28205",
+            neighborhood="NoDa",
+            schedule_note="Weekday evenings",
+            offered_item="Potted monstera",
+            desired_item="Fresh patio herbs",
+            help_capacity=1,
+            photos_json=json.dumps([
+                "https://images.unsplash.com/photo-1463320726281-696a485928c7?auto=format&fit=crop&w=900&q=80",
+            ]),
+        ),
+        CommunityListing(
+            owner_id=aisha.id,
+            listing_type="help_offer",
+            category="community",
+            title="Happy to help with weekend yard cleanup",
+            description="Free Sunday morning to help a neighbor rake leaves, trim hedges, or haul garden bags.",
+            city="Charlotte, NC",
+            zip_code="28203",
+            neighborhood="Dilworth",
+            schedule_note="Sunday 9:00 AM - 12:00 PM",
+            duration_minutes=90,
+            help_capacity=2,
+            photos_json=json.dumps([
+                "https://images.unsplash.com/photo-1416879595882-3373a0480b5b?auto=format&fit=crop&w=900&q=80",
+            ]),
+        ),
+        CommunityListing(
+            owner_id=mike.id,
+            listing_type="borrow",
+            category="outdoor",
+            title="Looking to borrow a 2-person camping tent",
+            description="Planning a quick Blue Ridge weekend trip and would love to borrow a clean tent for 2 nights.",
+            city="Charlotte, NC",
+            zip_code="28207",
+            neighborhood="Myers Park",
+            schedule_note="Next Friday - Sunday",
+            desired_item="2-person camping tent",
+            help_capacity=1,
+            photos_json=json.dumps([
+                "https://images.unsplash.com/photo-1504280390367-361c6d9f38f4?auto=format&fit=crop&w=900&q=80",
+            ]),
         ),
     ]
     for item in community:

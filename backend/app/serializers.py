@@ -361,6 +361,7 @@ def community_listing_out(session: Session, listing: CommunityListing, viewer_id
             "avatar_url": owner.avatar_url,
             "neighborhood": owner.neighborhood,
             "city": owner.city,
+            "verified": owner.verified,
         },
     }
 

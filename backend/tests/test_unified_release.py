@@ -255,7 +255,7 @@ def test_migrations_idempotent_and_data_migration_preserves_credits(tmp_path):
     summary = migrate_data(src_url, dst_url)
     assert summary["user"][0] == summary["user"][1] == 6
     assert summary["home"][0] == summary["home"][1] == 6
-    assert summary["community_listings"][0] == summary["community_listings"][1] == 3
+    assert summary["community_listings"][0] == summary["community_listings"][1] == 6
 
 
 def test_production_hardening_headers_logging_and_guards(client, monkeypatch):

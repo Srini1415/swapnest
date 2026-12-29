@@ -172,7 +172,7 @@ export type CommunityListing = {
   lifecycle_status: string;
   free_only: boolean;
   created_at: string;
-  owner: { id: number; name: string; avatar_url: string; neighborhood: string; city: string };
+  owner: { id: number; name: string; avatar_url: string; neighborhood: string; city: string; verified?: boolean };
 };
 
 export type CommunityOffer = {

@@ -1,11 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { NeighborhoodIllustration, SwapNestLogo } from '@/components/Brand';
 import { Button, Row, Txt, type IconName } from '@/components/ui';
-import { colors, fonts, radius, spacing } from '@/lib/theme';
+import { colors, fonts, gradients, radius, spacing } from '@/lib/theme';
 
 const POINTS: { icon: IconName; bg: string; fg: string; text: string }[] = [
   { icon: 'gift-outline', bg: colors.giveawayBg, fg: colors.giveawayFg, text: 'Share free items, borrow tools & lend a hand nearby' },
@@ -19,7 +20,11 @@ export default function Welcome() {
       <ScrollView contentContainerStyle={styles.inner}>
         <SwapNestLogo />
 
-        <View style={styles.heroCard}>
+        <LinearGradient
+          colors={gradients.heroPeach}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.heroCard}>
           <View style={{ gap: 10 }}>
             <Text style={styles.heroHeadline}>
               Good things happen <Text style={{ color: colors.violet }}>nearby.</Text>
@@ -31,7 +36,7 @@ export default function Welcome() {
           <View style={{ alignItems: 'center', marginTop: 6 }}>
             <NeighborhoodIllustration />
           </View>
-        </View>
+        </LinearGradient>
 
         <View style={{ gap: 12 }}>
           {POINTS.map((p) => (

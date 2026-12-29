@@ -61,7 +61,7 @@ def test_postgres_sqlite_migration_relationships_credits_and_sequences(tmp_path)
     summary = migrate_data(src_url, PG_URL)
     assert summary["user"] == (6, 6)
     assert summary["home"] == (6, 6)
-    assert summary["community_listings"] == (3, 3)
+    assert summary["community_listings"] == (6, 6)
 
     # 3. Re-run migration to prove idempotency
     summary_again = migrate_data(src_url, PG_URL)

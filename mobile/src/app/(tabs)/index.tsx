@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -7,6 +8,7 @@ import {
   Pressable,
   RefreshControl,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   View,
@@ -18,15 +20,24 @@ import {
   NeighborhoodIllustration,
   SearchBar,
   SwapNestLogo,
+  VerifiedPill,
   useResponsiveLayout,
 } from '@/components/Brand';
-import { Avatar, Button, Empty, ErrorNote, Loading, Row, Txt, type IconName } from '@/components/ui';
+import { Avatar, Button, Empty, ErrorNote, Row, SkeletonGrid, Txt, type IconName } from '@/components/ui';
 import { API_URL, api, qs } from '@/lib/api';
 import { useMe } from '@/lib/auth';
-import { CATEGORY_META, colors, fonts, radius, shadow, spacing, type CategoryKey } from '@/lib/theme';
+import { CATEGORY_META, colors, fonts, gradients, radius, shadow, spacing, type CategoryKey } from '@/lib/theme';
 import type { CommunityListing, NotificationSummary, SearchResult } from '@/lib/types';
 
 type FeedFilter = 'all' | CategoryKey;
+
+const TRENDING_SHORTCUTS: { label: string; icon: IconName; filter: FeedFilter; tintBg: string; tintFg: string }[] = [
+  { label: 'Free today', icon: 'gift-outline', filter: 'giveaway', tintBg: colors.giveawayBg, tintFg: colors.giveawayFg },
+  { label: 'Tools to borrow', icon: 'construct-outline', filter: 'borrow', tintBg: colors.borrowBg, tintFg: colors.borrowFg },
+  { label: 'Weekend help', icon: 'hand-left-outline', filter: 'help_request', tintBg: colors.helpReqBg, tintFg: colors.helpReqFg },
+  { label: 'Local swaps', icon: 'swap-horizontal-outline', filter: 'swap', tintBg: colors.swapBg, tintFg: colors.swapFg },
+  { label: 'Available homes', icon: 'home-outline', filter: 'home', tintBg: colors.homeBg, tintFg: colors.homeFg },
+];
 
 type FeedCardItem =
   | { kind: 'community'; id: string; data: CommunityListing }
@@ -234,19 +245,43 @@ export default function Explore() {
         </ScrollView>
       )}
 
-      {/* Warm Peach Welcome Banner — compacts cleanly while searching */}
-      <View style={[styles.banner, isSearching && styles.bannerCompact]}>
+      {/* Warm Peach & Violet Gradient Welcome Banner — compacts cleanly while searching */}
+      <LinearGradient
+        colors={gradients.heroPeach}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+        style={[styles.banner, isSearching && styles.bannerCompact]}>
         <View style={styles.bannerTop}>
           <View style={{ flex: 1, gap: 6 }}>
             {!isSearching && (
               <Row gap={8} style={{ flexWrap: 'wrap' }}>
-                <Pressable onPress={() => router.push('/swaps')} style={styles.quickPill}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => router.push('/swaps')}
+                  style={(state) => {
+                    const hovered = (state as { hovered?: boolean }).hovered;
+                    return [
+                      styles.quickPill,
+                      hovered && { borderColor: colors.violet },
+                      state.pressed && { transform: [{ scale: 0.97 }] },
+                    ];
+                  }}>
                   <Ionicons name="pulse-outline" size={14} color={colors.violet} />
                   <Txt v="small" color={colors.ink}>
                     My Activity
                   </Txt>
                 </Pressable>
-                <Pressable onPress={() => router.push('/credits')} style={styles.quickPill}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => router.push('/credits')}
+                  style={(state) => {
+                    const hovered = (state as { hovered?: boolean }).hovered;
+                    return [
+                      styles.quickPill,
+                      hovered && { borderColor: colors.violet },
+                      state.pressed && { transform: [{ scale: 0.97 }] },
+                    ];
+                  }}>
                   <Ionicons name="sparkles-outline" size={14} color={colors.violet} />
                   <Txt v="small" color={colors.ink}>
                     {me.credits} home credits
@@ -258,7 +293,7 @@ export default function Explore() {
               Good things happen <Text style={{ color: colors.violet }}>nearby.</Text>
             </Text>
             {!isSearching && (
-              <Txt v="small" color={colors.ink} style={{ opacity: 0.8 }}>
+              <Txt v="small" color={colors.ink} style={{ opacity: 0.82 }}>
                 Free neighbor help, giveaways, swaps &amp; home stays in {neighborhood}.
               </Txt>
             )}
@@ -266,7 +301,45 @@ export default function Explore() {
           {isDesktop && !isSearching && <NeighborhoodIllustration />}
         </View>
         <SearchBar value={rawSearch} onChangeText={setRawSearch} />
-      </View>
+        {!isSearching && (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ gap: 8, paddingTop: 2 }}>
+            <Row gap={6} style={{ alignItems: 'center' }}>
+              <Ionicons name="flame-outline" size={14} color={colors.violet} />
+              <Txt v="caption" color={colors.ink} style={{ textTransform: 'none', opacity: 0.75 }}>
+                Trending nearby:
+              </Txt>
+            </Row>
+            {TRENDING_SHORTCUTS.map((t) => {
+              const active = filter === t.filter;
+              return (
+                <Pressable
+                  key={t.label}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  onPress={() => setFilter(active ? 'all' : t.filter)}
+                  style={(state) => {
+                    const hovered = (state as { hovered?: boolean }).hovered;
+                    return [
+                      styles.trendingChip,
+                      active
+                        ? { backgroundColor: colors.violet, borderColor: colors.violet }
+                        : { backgroundColor: 'rgba(255,255,255,0.88)', borderColor: hovered ? colors.violet : 'rgba(105,53,223,0.16)' },
+                      state.pressed && { transform: [{ scale: 0.96 }] },
+                    ];
+                  }}>
+                  <Ionicons name={t.icon} size={13} color={active ? colors.white : t.tintFg} />
+                  <Txt v="small" color={active ? colors.white : colors.ink}>
+                    {t.label}
+                  </Txt>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        )}
+      </LinearGradient>
 
       {/* Category Filter Strip (icon + label, never color alone) */}
       <ScrollView
@@ -282,14 +355,20 @@ export default function Explore() {
               accessibilityRole="button"
               accessibilityState={{ selected: active }}
               onPress={() => setFilter(f.key)}
-              style={[
-                styles.filterPill,
-                active
-                  ? { backgroundColor: colors.violet, borderColor: colors.violet }
-                  : catMeta
-                    ? { backgroundColor: catMeta.bg, borderColor: 'transparent' }
-                    : undefined,
-              ]}>
+              style={(state) => {
+                const hovered = (state as { hovered?: boolean }).hovered;
+                return [
+                  styles.filterPill,
+                  active
+                    ? { backgroundColor: colors.violet, borderColor: colors.violet }
+                    : catMeta
+                      ? { backgroundColor: catMeta.bg, borderColor: hovered ? catMeta.fg : 'transparent' }
+                      : hovered
+                        ? { borderColor: colors.violet }
+                        : undefined,
+                  state.pressed && { transform: [{ scale: 0.96 }] },
+                ];
+              }}>
               <Ionicons
                 name={f.icon}
                 size={15}
@@ -332,6 +411,17 @@ export default function Explore() {
     </View>
   );
 
+  const shareListing = async (c: CommunityListing) => {
+    try {
+      await Share.share({
+        title: c.title,
+        message: `${c.title} — ${c.neighborhood || c.city} on SwapNest`,
+      });
+    } catch {
+      /* user cancelled */
+    }
+  };
+
   const renderItem = ({ item }: { item: FeedCardItem }) => {
     if (item.kind === 'community') {
       const c = item.data;
@@ -343,13 +433,21 @@ export default function Explore() {
               accessibilityRole="link"
               accessibilityLabel={`Open ${c.title}`}
               onPress={() => router.push(`/community/${c.id}`)}
-              style={({ pressed }) => [pressed && { opacity: 0.92 }]}>
+              style={(state) => {
+                const hovered = (state as { hovered?: boolean }).hovered;
+                return [
+                  styles.thumbWrap,
+                  hovered && { opacity: 0.96 },
+                  state.pressed && { opacity: 0.9 },
+                ];
+              }}>
               {c.photos?.[0] ? (
                 <Image
                   source={{ uri: c.photos[0].startsWith('/') ? `${API_URL}${c.photos[0]}` : c.photos[0] }}
                   style={styles.cardThumb}
                   contentFit="cover"
-                  transition={150}
+                  cachePolicy="memory-disk"
+                  transition={200}
                 />
               ) : (
                 <View style={[styles.cardThumbPlaceholder, { backgroundColor: CATEGORY_META[catKey]?.bg ?? colors.surface }]}>
@@ -360,21 +458,37 @@ export default function Explore() {
                   />
                 </View>
               )}
+              <View style={styles.photoPricePill}>
+                <Txt v="caption" color={colors.ink} style={{ textTransform: 'none' }}>
+                  Free · 0 credits
+                </Txt>
+              </View>
             </Pressable>
             <View style={styles.cardBody}>
               <Row style={{ justifyContent: 'space-between' }}>
                 <CategoryBadge category={catKey} compact />
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={c.saved_by_me ? 'Remove bookmark' : 'Save post'}
-                  hitSlop={8}
-                  onPress={() => void toggleSave(c)}>
-                  <Ionicons
-                    name={c.saved_by_me ? 'bookmark' : 'bookmark-outline'}
-                    size={18}
-                    color={c.saved_by_me ? colors.violet : colors.muted}
-                  />
-                </Pressable>
+                <Row gap={6}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Share ${c.title}`}
+                    hitSlop={8}
+                    onPress={() => void shareListing(c)}
+                    style={({ pressed }) => [styles.cardIconBtn, pressed && { transform: [{ scale: 0.9 }] }]}>
+                    <Ionicons name="share-outline" size={16} color={colors.muted} />
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={c.saved_by_me ? 'Remove bookmark' : 'Save post'}
+                    hitSlop={8}
+                    onPress={() => void toggleSave(c)}
+                    style={({ pressed }) => [styles.cardIconBtn, pressed && { transform: [{ scale: 0.9 }] }]}>
+                    <Ionicons
+                      name={c.saved_by_me ? 'bookmark' : 'bookmark-outline'}
+                      size={17}
+                      color={c.saved_by_me ? colors.violet : colors.muted}
+                    />
+                  </Pressable>
+                </Row>
               </Row>
               <Pressable
                 accessibilityRole="link"
@@ -387,16 +501,23 @@ export default function Explore() {
                   {c.description}
                 </Txt>
               </Pressable>
+              <Row gap={6} style={{ paddingTop: 2 }}>
+                <Avatar uri={c.owner.avatar_url} size={22} />
+                <Txt v="caption" color={colors.ink} numberOfLines={1} style={{ textTransform: 'none', flexShrink: 1 }}>
+                  {c.owner.name}
+                </Txt>
+                <VerifiedPill verified={c.owner.verified} compact />
+              </Row>
               <View style={styles.cardMeta}>
                 <Txt v="caption" color={colors.muted} numberOfLines={1} style={{ textTransform: 'none', flex: 1 }}>
-                  {c.neighborhood || c.city} · Free
+                  {c.neighborhood || c.city}
                 </Txt>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={c.liked_by_me ? 'Unlike' : 'Like'}
                   hitSlop={8}
                   onPress={() => void toggleLike(c)}
-                  style={styles.likeBtn}>
+                  style={({ pressed }) => [styles.likeBtn, pressed && { transform: [{ scale: 0.92 }] }]}>
                   <Ionicons
                     name={c.liked_by_me ? 'heart' : 'heart-outline'}
                     size={15}
@@ -421,13 +542,28 @@ export default function Explore() {
           onPress={() =>
             router.push({ pathname: '/home/[id]', params: { id: r.home.id, nights: r.nights, start: r.start } })
           }
-          style={({ pressed }) => [styles.postCard, pressed && { opacity: 0.92 }]}>
-          <Image
-            source={r.home.photo ? { uri: r.home.photo } : undefined}
-            style={styles.cardThumb}
-            contentFit="cover"
-            transition={150}
-          />
+          style={(state) => {
+            const hovered = (state as { hovered?: boolean }).hovered;
+            return [
+              styles.postCard,
+              hovered && { borderColor: '#D6C5FA' },
+              state.pressed && { opacity: 0.94, transform: [{ scale: 0.985 }] },
+            ];
+          }}>
+          <View style={styles.thumbWrap}>
+            <Image
+              source={r.home.photo ? { uri: r.home.photo } : undefined}
+              style={styles.cardThumb}
+              contentFit="cover"
+              cachePolicy="memory-disk"
+              transition={200}
+            />
+            <View style={styles.photoPricePill}>
+              <Txt v="caption" color={colors.violet} style={{ textTransform: 'none' }}>
+                {r.total_credits} credits
+              </Txt>
+            </View>
+          </View>
           <View style={styles.cardBody}>
             <CategoryBadge category="home" compact />
             <Txt v="h3" numberOfLines={2}>
@@ -438,10 +574,10 @@ export default function Explore() {
             </Txt>
             <View style={styles.cardMeta}>
               <Txt v="caption" color={colors.violet} style={{ textTransform: 'none' }}>
-                {r.total_credits} credits
+                {r.home.bedrooms} bd · Sleeps {r.home.sleeps}
               </Txt>
               <Txt v="caption" color={colors.muted} style={{ textTransform: 'none' }}>
-                Sleeps {r.home.sleeps}
+                Home exchange
               </Txt>
             </View>
           </View>
@@ -461,7 +597,9 @@ export default function Explore() {
         ListHeaderComponent={header}
         ListEmptyComponent={
           loading ? (
-            <Loading />
+            <View style={[styles.container, { maxWidth }]}>
+              <SkeletonGrid columns={columns} count={columns * 2} />
+            </View>
           ) : (
             <View style={[styles.container, { maxWidth }]}>
               <Empty
@@ -559,10 +697,41 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: 'rgba(255,255,255,0.82)',
-    paddingHorizontal: 10,
+    backgroundColor: 'rgba(255,255,255,0.88)',
+    borderWidth: 1,
+    borderColor: 'rgba(105,53,223,0.14)',
+    paddingHorizontal: 11,
     paddingVertical: 5,
     borderRadius: radius.pill,
+  },
+  trendingChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+  },
+  thumbWrap: { position: 'relative' },
+  photoPricePill: {
+    position: 'absolute',
+    bottom: 8,
+    left: 8,
+    backgroundColor: 'rgba(255,255,255,0.94)',
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: 'rgba(38,32,60,0.08)',
+  },
+  cardIconBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surface,
   },
   heroTitle: {
     fontFamily: fonts.extrabold,

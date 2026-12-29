@@ -4,8 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, Share, View } from 'react-native';
 
 import { BackHeader } from '@/components/BackHeader';
-import { CategoryBadge } from '@/components/Brand';
-import { Button, Card, Chip, ErrorNote, Field, Row, Screen, Section, Txt } from '@/components/ui';
+import { CategoryBadge, VerifiedPill } from '@/components/Brand';
+import { Avatar, Button, Card, Chip, ErrorNote, Field, Row, Screen, Section, Txt } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { confirm, errorText, notify } from '@/lib/notify';
@@ -148,10 +148,19 @@ export default function CommunityDetail() {
         </Row>
         <Txt v="h2">{listing.title}</Txt>
         <Txt>{listing.description}</Txt>
-        <Txt v="caption" color={colors.muted}>
-          {listing.neighborhood ? `${listing.neighborhood}, ` : ''}
-          {listing.city} {listing.zip_code} · Posted by {listing.owner.name}
-        </Txt>
+        <Row gap={8}>
+          <Avatar uri={listing.owner.avatar_url} size={28} />
+          <View style={{ flex: 1 }}>
+            <Row gap={6}>
+              <Txt v="label">{listing.owner.name}</Txt>
+              <VerifiedPill verified={listing.owner.verified} />
+            </Row>
+            <Txt v="caption" color={colors.muted}>
+              {listing.neighborhood ? `${listing.neighborhood}, ` : ''}
+              {listing.city} {listing.zip_code}
+            </Txt>
+          </View>
+        </Row>
         {listing.schedule_note ? (
           <Txt v="caption" color={colors.muted}>
             Schedule: {listing.schedule_note}

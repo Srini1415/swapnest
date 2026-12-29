@@ -61,6 +61,13 @@ export const fonts = {
 
 export const radius = { sm: 8, md: 12, lg: 16, xl: 24, pill: 999 };
 
+export const gradients = {
+  heroPeach: ['#FFF1E3', '#FFDBBD', '#FDE4FF'] as const,
+  violetCta: ['#7B4BFF', '#6935DF', '#5223BE'] as const,
+  violetSoft: ['#F7F2FF', '#EFE3FF'] as const,
+  cardScrim: ['rgba(38,32,60,0)', 'rgba(38,32,60,0.42)'] as const,
+};
+
 export const shadow = {
   shadowColor: '#26203C',
   shadowOpacity: 0.06,

@@ -37,6 +37,16 @@ export function SwapNestLogo({ compact = false }: { compact?: boolean }) {
   );
 }
 
+export function VerifiedPill({ verified, compact = false }: { verified?: boolean; compact?: boolean }) {
+  if (!verified) return null;
+  return (
+    <View style={styles.verifiedPill} accessibilityLabel="Verified member">
+      <Ionicons name="shield-checkmark" size={compact ? 12 : 13} color={colors.giveawayFg} />
+      {!compact && <Text style={styles.verifiedText}>Verified</Text>}
+    </View>
+  );
+}
+
 export function CategoryBadge({ category, compact = false }: { category: CategoryKey; compact?: boolean }) {
   const meta = CATEGORY_META[category] ?? CATEGORY_META.giveaway;
   return (
@@ -125,6 +135,16 @@ const styles = StyleSheet.create({
   },
   houseHeart: { position: 'absolute', top: 15 },
   wordmark: { fontFamily: fonts.extrabold, fontSize: 20, letterSpacing: -0.5 },
+  verifiedPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: colors.giveawayBg,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: radius.pill,
+  },
+  verifiedText: { fontFamily: fonts.semibold, fontSize: 11, color: colors.giveawayFg },
   catBadge: {
     flexDirection: 'row',
     alignItems: 'center',
