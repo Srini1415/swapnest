@@ -5,6 +5,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -414,18 +415,25 @@ export default function Explore() {
 
   const shareListing = async (c: CommunityListing) => {
     const shareText = `${c.title} — ${c.neighborhood || c.city} on SwapNest`;
-    const shareUrl = typeof window !== 'undefined' ? `${window.location.origin}/community/${c.id}` : '';
+    const shareUrl =
+      Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.origin
+        ? `${window.location.origin}/community/${c.id}`
+        : '';
     try {
-      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-        await navigator.share({ title: c.title, text: shareText, url: shareUrl || undefined });
+      if (Platform.OS === 'web') {
+        if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+          await navigator.share({ title: c.title, text: shareText, url: shareUrl || undefined });
+          return;
+        }
+        if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(shareUrl ? `${shareText}\n${shareUrl}` : shareText);
+          notify('Link copied', 'Post link copied to your clipboard.');
+          return;
+        }
+        notify('Share link', shareUrl || shareText);
         return;
       }
-      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(shareUrl ? `${shareText}\n${shareUrl}` : shareText);
-        notify('Link copied', 'Post link copied to your clipboard.');
-        return;
-      }
-      await Share.share({ title: c.title, message: shareUrl ? `${shareText}\n${shareUrl}` : shareText });
+      await Share.share({ title: c.title, message: shareText });
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') return;
       notify('Share link', shareUrl || shareText);
