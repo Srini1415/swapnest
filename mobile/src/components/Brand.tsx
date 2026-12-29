@@ -40,9 +40,9 @@ export function SwapNestLogo({ compact = false }: { compact?: boolean }) {
 export function VerifiedPill({ verified, compact = false }: { verified?: boolean; compact?: boolean }) {
   if (!verified) return null;
   return (
-    <View style={styles.verifiedPill} accessibilityLabel="Verified member">
-      <Ionicons name="shield-checkmark" size={compact ? 12 : 13} color={colors.giveawayFg} />
-      {!compact && <Text style={styles.verifiedText}>Verified</Text>}
+    <View style={styles.verifiedPill} accessibilityLabel="Email verified member">
+      <Ionicons name="mail-open-outline" size={compact ? 11 : 12} color={colors.giveawayFg} />
+      <Text style={styles.verifiedText}>{compact ? 'Email verified' : 'Email verified'}</Text>
     </View>
   );
 }
