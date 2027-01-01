@@ -1,5 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Haptics from 'expo-haptics';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
 import type { ComponentProps } from 'react';
@@ -11,7 +12,7 @@ import { Avatar, Txt, type IconName } from '@/components/ui';
 import { useLoad } from '@/hooks/useLoad';
 import { api } from '@/lib/api';
 import { useMe } from '@/lib/auth';
-import { colors, radius, shadow, spacing } from '@/lib/theme';
+import { colors, gradients, radius, shadow, spacing } from '@/lib/theme';
 import type { NotificationSummary } from '@/lib/types';
 
 type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>>[0];
@@ -79,11 +80,23 @@ function DesktopTopNav({
           <Pressable
             onPress={() => router.push('/post')}
             accessibilityRole="button"
-            style={styles.createBtn}>
-            <Ionicons name="add" size={18} color={colors.white} />
-            <Txt v="label" color={colors.white}>
-              Create Post
-            </Txt>
+            style={(state) => {
+              const hovered = (state as { hovered?: boolean }).hovered;
+              return [
+                styles.createBtnOuter,
+                { transform: [{ scale: state.pressed ? 0.96 : hovered ? 1.02 : 1 }] },
+              ];
+            }}>
+            <LinearGradient
+              colors={gradients.violetCta}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.createBtn}>
+              <Ionicons name="add" size={18} color={colors.white} />
+              <Txt v="label" color={colors.white}>
+                Create Post
+              </Txt>
+            </LinearGradient>
           </Pressable>
           <Pressable
             onPress={() => router.push('/profile')}
@@ -231,12 +244,20 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 4,
   },
+  createBtnOuter: {
+    borderRadius: radius.pill,
+    overflow: 'hidden',
+    shadowColor: colors.violet,
+    shadowOpacity: 0.28,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 4,
+  },
   createBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: colors.violet,
-    paddingHorizontal: 16,
+    paddingHorizontal: 18,
     height: 40,
     borderRadius: radius.pill,
   },

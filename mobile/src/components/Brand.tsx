@@ -42,7 +42,7 @@ export function VerifiedPill({ verified, compact = false }: { verified?: boolean
   return (
     <View style={styles.verifiedPill} accessibilityLabel="Email verified member">
       <Ionicons name="mail-open-outline" size={compact ? 11 : 12} color={colors.giveawayFg} />
-      <Text style={styles.verifiedText}>{compact ? 'Email verified' : 'Email verified'}</Text>
+      <Text style={styles.verifiedText}>{compact ? 'Email ✓' : 'Email verified'}</Text>
     </View>
   );
 }

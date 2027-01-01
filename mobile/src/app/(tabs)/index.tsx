@@ -447,67 +447,66 @@ export default function Explore() {
       return (
         <View style={[styles.gridCell, { flex: 1 / columns }]}>
           <View style={styles.postCard}>
-            <Pressable
-              accessibilityRole="link"
-              accessibilityLabel={`Open ${c.title}`}
-              onPress={() => router.push(`/community/${c.id}`)}
-              style={(state) => {
-                const hovered = (state as { hovered?: boolean }).hovered;
-                return [
-                  styles.thumbWrap,
-                  hovered && { opacity: 0.96 },
-                  state.pressed && { opacity: 0.9 },
-                ];
-              }}>
-              {c.photos?.[0] ? (
-                <Image
-                  source={{ uri: c.photos[0].startsWith('/') ? `${API_URL}${c.photos[0]}` : c.photos[0] }}
-                  style={styles.cardThumb}
-                  contentFit="cover"
-                  cachePolicy="memory-disk"
-                  transition={200}
-                />
-              ) : (
-                <View style={[styles.cardThumbPlaceholder, { backgroundColor: CATEGORY_META[catKey]?.bg ?? colors.surface }]}>
-                  <Ionicons
-                    name={(CATEGORY_META[catKey]?.icon ?? 'heart-outline') as IconName}
-                    size={28}
-                    color={CATEGORY_META[catKey]?.fg ?? colors.violet}
+            <View style={styles.thumbWrap}>
+              <Pressable
+                accessibilityRole="link"
+                accessibilityLabel={`Open ${c.title}`}
+                onPress={() => router.push(`/community/${c.id}`)}
+                style={(state) => {
+                  const hovered = (state as { hovered?: boolean }).hovered;
+                  return [
+                    hovered && { opacity: 0.96 },
+                    state.pressed && { opacity: 0.9 },
+                  ];
+                }}>
+                {c.photos?.[0] ? (
+                  <Image
+                    source={{ uri: c.photos[0].startsWith('/') ? `${API_URL}${c.photos[0]}` : c.photos[0] }}
+                    style={styles.cardThumb}
+                    contentFit="cover"
+                    cachePolicy="memory-disk"
+                    transition={200}
                   />
-                </View>
-              )}
-              <View style={styles.photoPricePill}>
-                <Txt v="caption" color={colors.ink} style={{ textTransform: 'none' }}>
-                  Free · 0 credits
-                </Txt>
-              </View>
-            </Pressable>
-            <View style={styles.cardBody}>
-              <Row style={{ justifyContent: 'space-between' }}>
-                <CategoryBadge category={catKey} compact />
-                <Row gap={6}>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`Share ${c.title}`}
-                    hitSlop={8}
-                    onPress={() => void shareListing(c)}
-                    style={({ pressed }) => [styles.cardIconBtn, pressed && { transform: [{ scale: 0.9 }] }]}>
-                    <Ionicons name="share-outline" size={16} color={colors.muted} />
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={c.saved_by_me ? 'Remove bookmark' : 'Save post'}
-                    hitSlop={8}
-                    onPress={() => void toggleSave(c)}
-                    style={({ pressed }) => [styles.cardIconBtn, pressed && { transform: [{ scale: 0.9 }] }]}>
+                ) : (
+                  <View style={[styles.cardThumbPlaceholder, { backgroundColor: CATEGORY_META[catKey]?.bg ?? colors.surface }]}>
                     <Ionicons
-                      name={c.saved_by_me ? 'bookmark' : 'bookmark-outline'}
-                      size={17}
-                      color={c.saved_by_me ? colors.violet : colors.muted}
+                      name={(CATEGORY_META[catKey]?.icon ?? 'heart-outline') as IconName}
+                      size={28}
+                      color={CATEGORY_META[catKey]?.fg ?? colors.violet}
                     />
-                  </Pressable>
-                </Row>
-              </Row>
+                  </View>
+                )}
+                <View style={styles.photoPricePill}>
+                  <Txt v="caption" color={colors.ink} style={{ textTransform: 'none' }}>
+                    Free · 0 credits
+                  </Txt>
+                </View>
+              </Pressable>
+              <View style={styles.photoActions}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Share ${c.title}`}
+                  hitSlop={6}
+                  onPress={() => void shareListing(c)}
+                  style={({ pressed }) => [styles.photoActionBtn, pressed && { transform: [{ scale: 0.9 }] }]}>
+                  <Ionicons name="share-outline" size={15} color={colors.ink} />
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={c.saved_by_me ? 'Remove bookmark' : 'Save post'}
+                  hitSlop={6}
+                  onPress={() => void toggleSave(c)}
+                  style={({ pressed }) => [styles.photoActionBtn, pressed && { transform: [{ scale: 0.9 }] }]}>
+                  <Ionicons
+                    name={c.saved_by_me ? 'bookmark' : 'bookmark-outline'}
+                    size={16}
+                    color={c.saved_by_me ? colors.violet : colors.ink}
+                  />
+                </Pressable>
+              </View>
+            </View>
+            <View style={styles.cardBody}>
+              <CategoryBadge category={catKey} compact />
               <Pressable
                 accessibilityRole="link"
                 onPress={() => router.push(`/community/${c.id}`)}
@@ -743,13 +742,25 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(38,32,60,0.08)',
   },
-  cardIconBtn: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+  photoActions: {
+    position: 'absolute',
+    top: 8,
+    right: 8,
+    flexDirection: 'row',
+    gap: 6,
+  },
+  photoActionBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: 'rgba(255,255,255,0.92)',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.surface,
+    shadowColor: '#26203C',
+    shadowOpacity: 0.14,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
   },
   heroTitle: {
     fontFamily: fonts.extrabold,
@@ -780,7 +791,7 @@ const styles = StyleSheet.create({
   gridCell: {
     marginBottom: spacing.md,
     maxWidth: 1312,
-    alignSelf: 'center',
+    alignSelf: 'stretch',
     width: '100%',
   },
   postCard: {
