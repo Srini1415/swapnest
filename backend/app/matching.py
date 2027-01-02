@@ -77,24 +77,28 @@ def _norm_region(raw: str) -> str:
 
 
 def city_matches(listing_city: str, query_city: str, listing_state: str = "") -> bool:
-    """Match 'Charlotte, NC' against 'Charlotte' or 'Charlotte, North Carolina', without mixing states."""
+    """Match 'Charlotte, NC' against 'Charlotte', 'Charlotte, NC, USA', or 'Charlotte, North Carolina', without mixing states."""
     qc = (query_city or "").strip().lower()
     if not qc:
         return True
-    l_parts = [p.strip() for p in (listing_city or "").strip().lower().split(",", 1)]
-    l_city = l_parts[0]
-    l_region = l_parts[1] if len(l_parts) > 1 and l_parts[1] else (listing_state or "").strip().lower()
+    l_parts = [p.strip() for p in (listing_city or "").strip().lower().split(",") if p.strip()]
+    l_city = l_parts[0] if l_parts else ""
+    l_region = l_parts[1] if len(l_parts) > 1 else (listing_state or "").strip().lower()
+    l_country = l_parts[2] if len(l_parts) > 2 else ""
 
-    q_parts = [p.strip() for p in qc.split(",", 1)]
-    q_city = q_parts[0]
+    q_parts = [p.strip() for p in qc.split(",") if p.strip()]
+    q_city = q_parts[0] if q_parts else ""
     q_region = q_parts[1] if len(q_parts) > 1 else ""
+    q_country = q_parts[2] if len(q_parts) > 2 else ""
 
     if not q_region:
-        return q_city in l_city or (bool(l_region) and q_city == _norm_region(l_region))
+        return q_city in l_city or (bool(l_region) and _norm_region(q_city) == _norm_region(l_region))
     if l_city != q_city:
         return False
-    if l_region:
-        return _norm_region(l_region) == _norm_region(q_region)
+    if l_region and _norm_region(l_region) != _norm_region(q_region):
+        return False
+    if l_country and q_country and l_country != q_country:
+        return False
     return True
 
 
@@ -109,10 +113,6 @@ def search(
     circle_id: int | None = None,
 ) -> list[tuple[Home, date, date]]:
     q = select(Home).where(Home.active == True)  # noqa: E712
-    if city:
-        city_token = city.split(",", 1)[0].strip()
-        if city_token:
-            q = q.where(Home.city.ilike(f"%{city_token}%"))  # type: ignore[attr-defined]
     if exclude_user:
         q = q.where(Home.owner_id != exclude_user)
     if circle_id:
