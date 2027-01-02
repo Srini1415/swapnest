@@ -114,10 +114,10 @@ export default function NewCommunityListing() {
             <Field label="City" value={city} onChangeText={setCity} />
           </View>
           <View style={{ flex: 1 }}>
-            <Field label="ZIP" value={zipCode} onChangeText={setZipCode} keyboardType="number-pad" />
+            <Field label="Postal / ZIP" value={zipCode} onChangeText={setZipCode} placeholder="Optional" />
           </View>
         </Row>
-        <Field label="Neighborhood (approximate area only)" value={neighborhood} onChangeText={setNeighborhood} placeholder="South End, Plaza Midwood..." />
+        <Field label="Neighborhood (approximate area only)" value={neighborhood} onChangeText={setNeighborhood} placeholder="e.g. Downtown, Midtown..." />
         <Field label="Schedule" value={scheduleNote} onChangeText={setScheduleNote} placeholder="Saturday 10 AM" />
         {(listingType === 'help_request' || listingType === 'help_offer') && (
           <Field label="Helpers needed / capacity" value={helpCapacity} onChangeText={setHelpCapacity} keyboardType="number-pad" />
@@ -135,7 +135,7 @@ export default function NewCommunityListing() {
           <Button small variant="ghost" icon="image-outline" title="Add photo" onPress={pickPhoto} disabled={busy} />
         </Row>
         <ErrorNote text={err} />
-        <Button title="Publish free post" loading={busy} disabled={!title.trim() || !description.trim()} onPress={submit} />
+        <Button title="Publish free post" loading={busy} disabled={!title.trim() || !description.trim() || city.trim().length < 2} onPress={submit} />
       </Card>
     </Screen>
   );
