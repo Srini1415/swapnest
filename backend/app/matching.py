@@ -56,6 +56,48 @@ def first_fit(session: Session, home: Home, nights: int | None, earliest: date, 
     return best
 
 
+_US_STATE_NAMES: dict[str, str] = {
+    "al": "alabama", "ak": "alaska", "az": "arizona", "ar": "arkansas", "ca": "california",
+    "co": "colorado", "ct": "connecticut", "de": "delaware", "dc": "district of columbia",
+    "fl": "florida", "ga": "georgia", "hi": "hawaii", "id": "idaho", "il": "illinois",
+    "in": "indiana", "ia": "iowa", "ks": "kansas", "ky": "kentucky", "la": "louisiana",
+    "me": "maine", "md": "maryland", "ma": "massachusetts", "mi": "michigan", "mn": "minnesota",
+    "ms": "mississippi", "mo": "missouri", "mt": "montana", "ne": "nebraska", "nv": "nevada",
+    "nh": "new hampshire", "nj": "new jersey", "nm": "new mexico", "ny": "new york",
+    "nc": "north carolina", "nd": "north dakota", "oh": "ohio", "ok": "oklahoma", "or": "oregon",
+    "pa": "pennsylvania", "ri": "rhode island", "sc": "south carolina", "sd": "south dakota",
+    "tn": "tennessee", "tx": "texas", "ut": "utah", "vt": "vermont", "va": "virginia",
+    "wa": "washington", "wv": "west virginia", "wi": "wisconsin", "wy": "wyoming",
+}
+
+
+def _norm_region(raw: str) -> str:
+    cleaned = " ".join(raw.strip().lower().split())
+    return _US_STATE_NAMES.get(cleaned, cleaned)
+
+
+def city_matches(listing_city: str, query_city: str, listing_state: str = "") -> bool:
+    """Match 'Charlotte, NC' against 'Charlotte' or 'Charlotte, North Carolina', without mixing states."""
+    qc = (query_city or "").strip().lower()
+    if not qc:
+        return True
+    l_parts = [p.strip() for p in (listing_city or "").strip().lower().split(",", 1)]
+    l_city = l_parts[0]
+    l_region = l_parts[1] if len(l_parts) > 1 and l_parts[1] else (listing_state or "").strip().lower()
+
+    q_parts = [p.strip() for p in qc.split(",", 1)]
+    q_city = q_parts[0]
+    q_region = q_parts[1] if len(q_parts) > 1 else ""
+
+    if not q_region:
+        return q_city in l_city or (bool(l_region) and q_city == _norm_region(l_region))
+    if l_city != q_city:
+        return False
+    if l_region:
+        return _norm_region(l_region) == _norm_region(q_region)
+    return True
+
+
 def search(
     session: Session,
     *,
@@ -68,7 +110,9 @@ def search(
 ) -> list[tuple[Home, date, date]]:
     q = select(Home).where(Home.active == True)  # noqa: E712
     if city:
-        q = q.where(Home.city.ilike(f"%{city.strip()}%"))  # type: ignore[attr-defined]
+        city_token = city.split(",", 1)[0].strip()
+        if city_token:
+            q = q.where(Home.city.ilike(f"%{city_token}%"))  # type: ignore[attr-defined]
     if exclude_user:
         q = q.where(Home.owner_id != exclude_user)
     if circle_id:
@@ -76,6 +120,8 @@ def search(
         q = q.where(Home.owner_id.in_(members))  # type: ignore[attr-defined]
     results = []
     for home in session.exec(q).all():
+        if city and not city_matches(home.city, city, home.state):
+            continue
         stay = first_fit(session, home, nights, earliest, latest)
         if stay:
             results.append((home, stay[0], stay[1]))
