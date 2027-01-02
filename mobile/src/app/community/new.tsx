@@ -6,6 +6,7 @@ import { ScrollView, View } from 'react-native';
 import { BackHeader } from '@/components/BackHeader';
 import { Button, Card, Chip, ErrorNote, Field, Row, Screen, Txt } from '@/components/ui';
 import { api, uploadImage } from '@/lib/api';
+import { useMe } from '@/lib/auth';
 import { errorText, notify } from '@/lib/notify';
 import { colors } from '@/lib/theme';
 import type { CommunityListing, CommunityListingType } from '@/lib/types';
@@ -22,6 +23,7 @@ const TYPES: { value: CommunityListingType; label: string }[] = [
 const VALID_TYPES = new Set<CommunityListingType>(TYPES.map((t) => t.value));
 
 export default function NewCommunityListing() {
+  const me = useMe();
   const router = useRouter();
   const { type } = useLocalSearchParams<{ type?: string }>();
   const initialType: CommunityListingType =
@@ -30,8 +32,8 @@ export default function NewCommunityListing() {
   const [listingType, setListingType] = useState<CommunityListingType>(initialType);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [city, setCity] = useState('Charlotte, NC');
-  const [zipCode, setZipCode] = useState('28203');
+  const [city, setCity] = useState(me.city || '');
+  const [zipCode, setZipCode] = useState('');
   const [neighborhood, setNeighborhood] = useState('');
   const [scheduleNote, setScheduleNote] = useState('');
   const [helpCapacity, setHelpCapacity] = useState('2');

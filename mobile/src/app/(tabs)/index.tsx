@@ -41,11 +41,14 @@ const TRENDING_SHORTCUTS: { label: string; icon: IconName; filter: FeedFilter; t
   { label: 'Available homes', icon: 'home-outline', filter: 'home', tintBg: colors.homeBg, tintFg: colors.homeFg },
 ];
 
+type LocationFilter =
+  | { mode: 'everywhere'; label: 'Everywhere' }
+  | { mode: 'city'; label: string }
+  | { mode: 'neighborhood'; label: string };
+
 type FeedCardItem =
   | { kind: 'community'; id: string; data: CommunityListing }
   | { kind: 'home'; id: string; data: SearchResult };
-
-const NEIGHBORHOODS = ['All Charlotte', 'South End', 'NoDa', 'Dilworth', 'Plaza Midwood', 'Myers Park'];
 
 const FILTERS: { key: FeedFilter; label: string; icon: IconName }[] = [
   { key: 'all', label: 'All Nearby', icon: 'sparkles-outline' },
@@ -67,8 +70,27 @@ export default function Explore() {
   const [rawSearch, setRawSearch] = useState('');
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<FeedFilter>('all');
-  const [neighborhood, setNeighborhood] = useState('All Charlotte');
+  const [selectedLocation, setSelectedLocation] = useState<{
+    forUserKey: string;
+    filter: LocationFilter;
+  } | null>(null);
+  const [knownNeighborhoods, setKnownNeighborhoods] = useState<string[]>([]);
+  const [locating, setLocating] = useState(false);
   const [showAreaPicker, setShowAreaPicker] = useState(false);
+
+  const userLocationKey = `${me.id}:${me.city?.trim() ?? ''}`;
+  const locationFilter: LocationFilter = useMemo(() => {
+    if (selectedLocation && selectedLocation.forUserKey === userLocationKey) {
+      return selectedLocation.filter;
+    }
+    const savedCity = me.city?.trim();
+    return savedCity ? { mode: 'city', label: savedCity } : { mode: 'everywhere', label: 'Everywhere' };
+  }, [me.city, selectedLocation, userLocationKey]);
+
+  const setLocationFilter = useCallback(
+    (next: LocationFilter) => setSelectedLocation({ forUserKey: userLocationKey, filter: next }),
+    [userLocationKey],
+  );
 
   const [community, setCommunity] = useState<CommunityListing[]>([]);
   const [homes, setHomes] = useState<SearchResult[]>([]);
@@ -99,14 +121,16 @@ export default function Explore() {
             : filter === 'borrow'
               ? 'borrow,lend'
               : filter;
-        const area = neighborhood === 'All Charlotte' ? undefined : neighborhood;
+        const cityParam = locationFilter.mode === 'city' ? locationFilter.label : undefined;
+        const areaParam = locationFilter.mode === 'neighborhood' ? locationFilter.label : undefined;
 
         const [commData, homeData, notifData] = await Promise.all([
           filter === 'home'
             ? Promise.resolve<CommunityListing[]>([])
             : api.get<CommunityListing[]>(
                 `/community/listings${qs({
-                  neighborhood: area,
+                  city: cityParam,
+                  neighborhood: areaParam,
                   listing_type: listingType,
                   q: search || undefined,
                   offset: nextOffset,
@@ -125,6 +149,13 @@ export default function Explore() {
 
         if (myReq !== reqIdRef.current) return;
         setCommunity((prev) => (nextOffset === 0 ? commData : [...prev, ...commData]));
+        setKnownNeighborhoods((prev) => {
+          const merged = new Set(prev);
+          for (const row of commData) {
+            if (row.neighborhood?.trim()) merged.add(row.neighborhood.trim());
+          }
+          return Array.from(merged);
+        });
         setHasMore(commData.length === PAGE_SIZE);
         setOffset(nextOffset);
         if (nextOffset === 0) setHomes(homeData);
@@ -139,7 +170,7 @@ export default function Explore() {
         }
       }
     },
-    [filter, neighborhood, search],
+    [filter, locationFilter, search],
   );
 
   useFocusEffect(
@@ -188,6 +219,66 @@ export default function Explore() {
 
   const isSearching = rawSearch.trim().length > 0;
 
+  const detectMyLocation = () => {
+    if (Platform.OS !== 'web' || typeof navigator === 'undefined' || !navigator.geolocation) {
+      notify('Location', 'Set your city in Profile to automatically scope nearby posts.');
+      return;
+    }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        try {
+          const { latitude, longitude } = pos.coords;
+          const res = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(String(latitude))}&lon=${encodeURIComponent(String(longitude))}`,
+            { headers: { Accept: 'application/json' } },
+          );
+          if (res.ok) {
+            const data = (await res.json()) as {
+              address?: { city?: string; town?: string; village?: string; state?: string; country?: string };
+            };
+            const locality = data.address?.city || data.address?.town || data.address?.village;
+            if (locality) {
+              setLocationFilter({ mode: 'city', label: locality });
+              setShowAreaPicker(false);
+              return;
+            }
+          }
+          notify('Location', 'Could not resolve city name — showing Everywhere.');
+          setLocationFilter({ mode: 'everywhere', label: 'Everywhere' });
+        } catch {
+          notify('Location', 'Could not look up your city right now.');
+        } finally {
+          setLocating(false);
+        }
+      },
+      () => {
+        setLocating(false);
+        notify('Location permission', 'Allow browser location access or pick a city below.');
+      },
+      { timeout: 8000 },
+    );
+  };
+
+  const areaOptions: LocationFilter[] = useMemo(() => {
+    const opts: LocationFilter[] = [{ mode: 'everywhere', label: 'Everywhere' }];
+    const savedCity = me.city?.trim();
+    if (savedCity) {
+      opts.push({ mode: 'city', label: savedCity });
+    }
+    if (locationFilter.mode === 'city' && locationFilter.label !== savedCity) {
+      opts.push(locationFilter);
+    }
+    for (const n of knownNeighborhoods) {
+      if (n !== savedCity && n !== locationFilter.label) {
+        opts.push({ mode: 'neighborhood', label: n });
+      }
+    }
+    return opts;
+  }, [me.city, knownNeighborhoods, locationFilter]);
+
+  const locationLabel = locationFilter.label;
+
   const header = (
     <View style={[styles.container, { maxWidth }]}>
       {!showTopNav && (
@@ -196,12 +287,12 @@ export default function Explore() {
           <Row gap={8}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`Neighborhood: ${neighborhood}`}
+              accessibilityLabel={`Location: ${locationLabel}`}
               onPress={() => setShowAreaPicker((v) => !v)}
               style={styles.areaPill}>
               <Ionicons name="location-outline" size={14} color={colors.violet} />
-              <Txt v="small" color={colors.ink} numberOfLines={1} style={{ maxWidth: 100 }}>
-                {neighborhood === 'All Charlotte' ? 'Charlotte' : neighborhood}
+              <Txt v="small" color={colors.ink} numberOfLines={1} style={{ maxWidth: 110 }}>
+                {locationLabel}
               </Txt>
               <Ionicons name="chevron-down" size={13} color={colors.muted} />
             </Pressable>
@@ -228,18 +319,28 @@ export default function Explore() {
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={{ gap: 8, paddingVertical: 6 }}>
-          {NEIGHBORHOODS.map((n) => {
-            const active = neighborhood === n;
+          <Pressable
+            accessibilityRole="button"
+            onPress={detectMyLocation}
+            disabled={locating}
+            style={[styles.filterPill, { borderColor: colors.violet, backgroundColor: colors.violetSoft }]}>
+            <Ionicons name="navigate-outline" size={14} color={colors.violet} />
+            <Txt v="label" color={colors.violet}>
+              {locating ? 'Locating…' : 'Use my location'}
+            </Txt>
+          </Pressable>
+          {areaOptions.map((opt) => {
+            const active = locationFilter.mode === opt.mode && locationFilter.label === opt.label;
             return (
               <Pressable
-                key={n}
+                key={`${opt.mode}-${opt.label}`}
                 onPress={() => {
-                  setNeighborhood(n);
+                  setLocationFilter(opt);
                   setShowAreaPicker(false);
                 }}
                 style={[styles.filterPill, active && styles.filterPillActive]}>
                 <Txt v="label" color={active ? colors.white : colors.ink}>
-                  {n}
+                  {opt.label}
                 </Txt>
               </Pressable>
             );
@@ -296,7 +397,8 @@ export default function Explore() {
             </Text>
             {!isSearching && (
               <Txt v="small" color={colors.ink} style={{ opacity: 0.82 }}>
-                Free neighbor help, giveaways, swaps &amp; home stays in {neighborhood}.
+                Free neighbor help, giveaways, swaps &amp; home stays{' '}
+                {locationFilter.mode === 'everywhere' ? 'worldwide.' : `near ${locationLabel}.`}
               </Txt>
             )}
           </View>
@@ -392,12 +494,12 @@ export default function Explore() {
           {showTopNav && (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`Neighborhood: ${neighborhood}`}
+              accessibilityLabel={`Location: ${locationLabel}`}
               onPress={() => setShowAreaPicker((v) => !v)}
               style={styles.areaPill}>
               <Ionicons name="location-outline" size={14} color={colors.violet} />
               <Txt v="small" color={colors.ink} numberOfLines={1}>
-                {neighborhood}
+                {locationLabel}
               </Txt>
               <Ionicons name="chevron-down" size={13} color={colors.muted} />
             </Pressable>
