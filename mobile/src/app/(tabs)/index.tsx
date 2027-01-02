@@ -44,7 +44,13 @@ const TRENDING_SHORTCUTS: { label: string; icon: IconName; filter: FeedFilter; t
 type LocationFilter =
   | { mode: 'everywhere'; label: 'Everywhere' }
   | { mode: 'city'; label: string }
-  | { mode: 'neighborhood'; label: string };
+  | { mode: 'neighborhood'; label: string; city?: string };
+
+/** Normalize "Charlotte, NC" -> "Charlotte" so city filters match both "Charlotte" and "Charlotte, NC". */
+const cityQueryToken = (raw?: string): string | undefined => {
+  const token = raw?.split(',')[0]?.trim();
+  return token || undefined;
+};
 
 type FeedCardItem =
   | { kind: 'community'; id: string; data: CommunityListing }
@@ -121,7 +127,12 @@ export default function Explore() {
             : filter === 'borrow'
               ? 'borrow,lend'
               : filter;
-        const cityParam = locationFilter.mode === 'city' ? locationFilter.label : undefined;
+        const cityParam =
+          locationFilter.mode === 'city'
+            ? cityQueryToken(locationFilter.label)
+            : locationFilter.mode === 'neighborhood'
+              ? cityQueryToken(locationFilter.city)
+              : undefined;
         const areaParam = locationFilter.mode === 'neighborhood' ? locationFilter.label : undefined;
 
         const [commData, homeData, notifData] = await Promise.all([
@@ -139,7 +150,7 @@ export default function Explore() {
               ),
           filter === 'all' || filter === 'home'
             ? api.get<SearchResult[]>(
-                `/search${qs({ city: search || undefined })}`,
+                `/search${qs({ city: search || cityParam || undefined })}`,
               )
             : Promise.resolve<SearchResult[]>([]),
           api
@@ -228,9 +239,11 @@ export default function Explore() {
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
         try {
-          const { latitude, longitude } = pos.coords;
+          // Round to ~1.1 km city-level precision before sending to OpenStreetMap Nominatim
+          const coarseLat = pos.coords.latitude.toFixed(2);
+          const coarseLon = pos.coords.longitude.toFixed(2);
           const res = await fetch(
-            `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(String(latitude))}&lon=${encodeURIComponent(String(longitude))}`,
+            `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&lat=${encodeURIComponent(coarseLat)}&lon=${encodeURIComponent(coarseLon)}`,
             { headers: { Accept: 'application/json' } },
           );
           if (res.ok) {
@@ -269,10 +282,19 @@ export default function Explore() {
     if (locationFilter.mode === 'city' && locationFilter.label !== savedCity) {
       opts.push(locationFilter);
     }
+    const activeCity =
+      locationFilter.mode === 'city'
+        ? locationFilter.label
+        : locationFilter.mode === 'neighborhood'
+          ? locationFilter.city
+          : savedCity;
     for (const n of knownNeighborhoods) {
       if (n !== savedCity && n !== locationFilter.label) {
-        opts.push({ mode: 'neighborhood', label: n });
+        opts.push({ mode: 'neighborhood', label: n, city: activeCity });
       }
+    }
+    if (locationFilter.mode === 'neighborhood') {
+      opts.push(locationFilter);
     }
     return opts;
   }, [me.city, knownNeighborhoods, locationFilter]);
@@ -321,6 +343,8 @@ export default function Explore() {
           contentContainerStyle={{ gap: 8, paddingVertical: 6 }}>
           <Pressable
             accessibilityRole="button"
+            accessibilityLabel="Use my location (coarse city lookup via OpenStreetMap)"
+            accessibilityHint="Sends rounded city-level coordinates to OpenStreetMap to detect your city"
             onPress={detectMyLocation}
             disabled={locating}
             style={[styles.filterPill, { borderColor: colors.violet, backgroundColor: colors.violetSoft }]}>
