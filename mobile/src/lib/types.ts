@@ -161,6 +161,10 @@ export type CommunityListing = {
   duration_minutes: number | null;
   help_capacity: number;
   accepted_count: number;
+  like_count?: number;
+  comment_count?: number;
+  liked_by_me?: boolean;
+  saved_by_me?: boolean;
   offered_item: string | null;
   desired_item: string | null;
   photos: string[];
@@ -168,7 +172,7 @@ export type CommunityListing = {
   lifecycle_status: string;
   free_only: boolean;
   created_at: string;
-  owner: { id: number; name: string; avatar_url: string; neighborhood: string; city: string };
+  owner: { id: number; name: string; avatar_url: string; neighborhood: string; city: string; verified?: boolean };
 };
 
 export type CommunityOffer = {
@@ -198,4 +202,33 @@ export type CommunityMessage = {
   sender_name: string;
   body: string;
   created_at: string;
+};
+
+export type ListingComment = {
+  id: string;
+  user_id: number;
+  author_name: string;
+  author_avatar: string;
+  body: string;
+  mine: boolean;
+  created_at: string;
+};
+
+export type NotificationSummary = {
+  unread_count: number;
+  pending_swaps: number;
+  pending_community_offers: number;
+  preferences: {
+    offers_enabled: boolean;
+    messages_enabled: boolean;
+    comments_enabled: boolean;
+    community_updates: boolean;
+  };
+  last_read_at: string;
+};
+
+export type SavedItemsResponse = {
+  community: CommunityListing[];
+  homes: HomeBrief[];
+  count: number;
 };

@@ -46,29 +46,73 @@ def is_available(session: Session, home_id: int, start: date, end: date) -> bool
     return False
 
 
-def first_fit(session: Session, home: Home, nights: int, earliest: date, latest: date) -> tuple[date, date] | None:
+def first_fit(session: Session, home: Home, nights: int | None, earliest: date, latest: date) -> tuple[date, date] | None:
     busy = _busy(session, home.id)
     best = None
     for a in session.exec(select(Availability).where(Availability.home_id == home.id)).all():
-        stay = fit(a, nights, earliest, latest, busy)
+        stay = fit(a, nights if nights is not None else a.min_nights, earliest, latest, busy)
         if stay and (best is None or stay[0] < best[0]):
             best = stay
     return best
+
+
+_US_STATE_NAMES: dict[str, str] = {
+    "al": "alabama", "ak": "alaska", "az": "arizona", "ar": "arkansas", "ca": "california",
+    "co": "colorado", "ct": "connecticut", "de": "delaware", "dc": "district of columbia",
+    "fl": "florida", "ga": "georgia", "hi": "hawaii", "id": "idaho", "il": "illinois",
+    "in": "indiana", "ia": "iowa", "ks": "kansas", "ky": "kentucky", "la": "louisiana",
+    "me": "maine", "md": "maryland", "ma": "massachusetts", "mi": "michigan", "mn": "minnesota",
+    "ms": "mississippi", "mo": "missouri", "mt": "montana", "ne": "nebraska", "nv": "nevada",
+    "nh": "new hampshire", "nj": "new jersey", "nm": "new mexico", "ny": "new york",
+    "nc": "north carolina", "nd": "north dakota", "oh": "ohio", "ok": "oklahoma", "or": "oregon",
+    "pa": "pennsylvania", "ri": "rhode island", "sc": "south carolina", "sd": "south dakota",
+    "tn": "tennessee", "tx": "texas", "ut": "utah", "vt": "vermont", "va": "virginia",
+    "wa": "washington", "wv": "west virginia", "wi": "wisconsin", "wy": "wyoming",
+}
+
+
+def _norm_region(raw: str) -> str:
+    cleaned = " ".join(raw.strip().lower().split())
+    return _US_STATE_NAMES.get(cleaned, cleaned)
+
+
+def city_matches(listing_city: str, query_city: str, listing_state: str = "") -> bool:
+    """Match 'Charlotte, NC' against 'Charlotte', 'Charlotte, NC, USA', or 'Charlotte, North Carolina', without mixing states."""
+    qc = (query_city or "").strip().lower()
+    if not qc:
+        return True
+    l_parts = [p.strip() for p in (listing_city or "").strip().lower().split(",") if p.strip()]
+    l_city = l_parts[0] if l_parts else ""
+    l_region = l_parts[1] if len(l_parts) > 1 else (listing_state or "").strip().lower()
+    l_country = l_parts[2] if len(l_parts) > 2 else ""
+
+    q_parts = [p.strip() for p in qc.split(",") if p.strip()]
+    q_city = q_parts[0] if q_parts else ""
+    q_region = q_parts[1] if len(q_parts) > 1 else ""
+    q_country = q_parts[2] if len(q_parts) > 2 else ""
+
+    if not q_region:
+        return q_city in l_city or (bool(l_region) and _norm_region(q_city) == _norm_region(l_region))
+    if l_city != q_city:
+        return False
+    if l_region and _norm_region(l_region) != _norm_region(q_region):
+        return False
+    if l_country and q_country and l_country != q_country:
+        return False
+    return True
 
 
 def search(
     session: Session,
     *,
     city: str | None,
-    nights: int,
+    nights: int | None,
     earliest: date,
     latest: date,
     exclude_user: int | None,
     circle_id: int | None = None,
 ) -> list[tuple[Home, date, date]]:
     q = select(Home).where(Home.active == True)  # noqa: E712
-    if city:
-        q = q.where(Home.city.ilike(f"%{city.strip()}%"))  # type: ignore[attr-defined]
     if exclude_user:
         q = q.where(Home.owner_id != exclude_user)
     if circle_id:
@@ -76,6 +120,8 @@ def search(
         q = q.where(Home.owner_id.in_(members))  # type: ignore[attr-defined]
     results = []
     for home in session.exec(q).all():
+        if city and not city_matches(home.city, city, home.state):
+            continue
         stay = first_fit(session, home, nights, earliest, latest)
         if stay:
             results.append((home, stay[0], stay[1]))

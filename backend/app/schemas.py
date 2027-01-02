@@ -224,3 +224,27 @@ class ModerationActionIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     state: str = Field(pattern="^(approved|rejected|resolved|dismissed|active|restricted|suspended)$")
+
+
+class TargetRefIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    target_type: str = Field(pattern="^(community|home)$")
+    target_id: str = Field(min_length=1, max_length=64)
+
+
+class CommentIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    target_type: str = Field(pattern="^(community|home)$")
+    target_id: str = Field(min_length=1, max_length=64)
+    body: str = Field(min_length=1, max_length=1000)
+
+
+class NotificationPrefPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    offers_enabled: Optional[bool] = None
+    messages_enabled: Optional[bool] = None
+    comments_enabled: Optional[bool] = None
+    community_updates: Optional[bool] = None

@@ -40,8 +40,13 @@ export default function HomeDetail() {
 
   const upcoming = (home?.availability ?? []).filter((a) => a.end > toIso(today()));
   const hint = params.start;
+  const hintEnd = hint ? toIso(addDays(parseDate(hint), nights)) : null;
   const win =
-    upcoming.find((a) => a.id === windowId) ?? upcoming.find((a) => hint && hint >= a.start && hint < a.end) ?? upcoming[0] ?? null;
+    upcoming.find((a) => a.id === windowId) ??
+    upcoming.find((a) => hint && hintEnd && hint >= a.start && hintEnd <= a.end && nights >= a.min_nights) ??
+    upcoming.find((a) => hint && hint >= a.start && hint < a.end) ??
+    upcoming[0] ??
+    null;
   const start = startPick ?? (win ? initialStart(win, hint) : null);
 
 

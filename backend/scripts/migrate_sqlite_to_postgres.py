@@ -42,6 +42,11 @@ TABLE_ORDER = [
     "audit_events",
     "deletion_requests",
     "auth_tokens",
+    "saved_items",
+    "listing_likes",
+    "listing_comments",
+    "user_follows",
+    "notification_prefs",
 ]
 
 

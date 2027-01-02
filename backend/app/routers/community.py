@@ -7,12 +7,14 @@ from sqlalchemy import or_
 from sqlmodel import Session, func, select
 
 from ..db import IS_SQLITE, get_session
+from ..matching import city_matches
 from ..models import (
     AuditEvent,
     CommunityListing,
     CommunityMessage,
     CommunityOffer,
     CommunityReview,
+    MediaObject,
     User,
     UserBlock,
     utcnow,
@@ -75,9 +77,11 @@ def _max_capacity(listing: CommunityListing) -> int:
 def list_community_listings(
     city: str | None = None,
     zip_code: str | None = None,
+    neighborhood: str | None = None,
     listing_type: str | None = None,
     category: str | None = None,
     q: str | None = None,
+    offset: int = Query(default=0, ge=0),
     limit: int = Query(default=40, ge=1, le=100),
     user: User = Depends(current_user),
     session: Session = Depends(get_session),
@@ -92,16 +96,20 @@ def list_community_listings(
         .order_by(CommunityListing.created_at.desc())
     )
     rows = session.exec(stmt).all()
-    out = []
+    filtered = []
     for row in rows:
         if row.owner_id in blocked:
             continue
-        if city and city.lower() not in row.city.lower():
+        if city and not city_matches(row.city, city):
             continue
         if zip_code and row.zip_code != zip_code.strip():
             continue
-        if listing_type and row.listing_type != listing_type:
+        if neighborhood and neighborhood.lower() not in (row.neighborhood or "").lower():
             continue
+        if listing_type:
+            allowed_types = {t.strip() for t in listing_type.split(",") if t.strip()}
+            if allowed_types and row.listing_type not in allowed_types:
+                continue
         if category and row.category.lower() != category.lower():
             continue
         if q:
@@ -109,10 +117,9 @@ def list_community_listings(
             hay = f"{row.title} {row.description} {row.neighborhood} {row.category}".lower()
             if needle not in hay:
                 continue
-        out.append(community_listing_out(session, row))
-        if len(out) >= limit:
-            break
-    return out
+        filtered.append(row)
+    page = filtered[offset : offset + limit]
+    return [community_listing_out(session, row, viewer_id=user.id) for row in page]
 
 
 @router.post("/listings", status_code=201)
@@ -131,9 +138,17 @@ def create_community_listing(
             )
         ).first()
         if existing:
-            return community_listing_out(session, existing)
+            return community_listing_out(session, existing, viewer_id=user.id)
 
     _check_content_safety(f"{body.title}\n{body.description}\n{body.offered_item or ''}\n{body.desired_item or ''}")
+    for photo in body.photos:
+        if not photo or photo.startswith(("http://", "https://")):
+            continue
+        media = session.exec(
+            select(MediaObject).where(MediaObject.object_path == photo, MediaObject.owner_id == user.id)
+        ).first()
+        if not media:
+            raise HTTPException(403, "Uploaded photos must belong to your account")
     capacity = body.help_capacity if body.listing_type in ("help_request", "help_offer") else 1
 
     listing = CommunityListing(
@@ -158,7 +173,7 @@ def create_community_listing(
     session.add(listing)
     session.commit()
     session.refresh(listing)
-    return community_listing_out(session, listing)
+    return community_listing_out(session, listing, viewer_id=user.id)
 
 
 @router.get("/listings/{listing_id}")
@@ -174,7 +189,7 @@ def get_community_listing(
         raise HTTPException(404, "Listing not found")
     if listing.moderation_state != "approved" and listing.owner_id != user.id and user.role not in ("moderator", "admin"):
         raise HTTPException(404, "Listing not found")
-    return community_listing_out(session, listing)
+    return community_listing_out(session, listing, viewer_id=user.id)
 
 
 @router.patch("/listings/{listing_id}")
@@ -203,7 +218,7 @@ def update_community_listing(
     session.add(listing)
     session.commit()
     session.refresh(listing)
-    return community_listing_out(session, listing)
+    return community_listing_out(session, listing, viewer_id=user.id)
 
 
 @router.get("/my-activity")
@@ -219,9 +234,34 @@ def my_community_activity(user: User = Depends(current_user), session: Session =
         .order_by(CommunityOffer.created_at.desc())
     ).all()
     return {
-        "listings": [community_listing_out(session, row) for row in my_listings],
+        "listings": [community_listing_out(session, row, viewer_id=user.id) for row in my_listings],
         "offers": [community_offer_out(session, row, user.id) for row in my_offers],
     }
+
+
+@router.get("/my-offers")
+def my_community_offers(user: User = Depends(current_user), session: Session = Depends(get_session)):
+    blocked = _blocked_ids(session, user.id)
+    my_listing_ids = [
+        row.id
+        for row in session.exec(select(CommunityListing).where(CommunityListing.owner_id == user.id)).all()
+    ]
+    cond = CommunityOffer.requester_id == user.id
+    if my_listing_ids:
+        cond = or_(cond, CommunityOffer.listing_id.in_(my_listing_ids))
+    offers = session.exec(
+        select(CommunityOffer).where(cond).order_by(CommunityOffer.created_at.desc())
+    ).all()
+    out = []
+    for offer in offers:
+        listing = session.get(CommunityListing, offer.listing_id)
+        if not listing:
+            continue
+        other_id = listing.owner_id if offer.requester_id == user.id else offer.requester_id
+        if other_id in blocked:
+            continue
+        out.append(community_offer_out(session, offer, user.id))
+    return out
 
 
 @router.post("/listings/{listing_id}/offers", status_code=201)
@@ -275,7 +315,7 @@ def list_offers_for_listing(
     session: Session = Depends(get_session),
 ):
     listing = session.get(CommunityListing, listing_id)
-    if not listing:
+    if not listing or _is_blocked_pair(session, user.id, listing.owner_id):
         raise HTTPException(404, "Listing not found")
     if listing.owner_id == user.id:
         rows = session.exec(
@@ -290,8 +330,6 @@ def list_offers_for_listing(
             CommunityOffer.requester_id == user.id,
         )
     ).all()
-    if not rows:
-        raise HTTPException(403, "Only the listing owner or offer participant can view offers")
     return [community_offer_out(session, r, user.id) for r in rows]
 
 

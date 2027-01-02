@@ -241,7 +241,11 @@ def test_migrations_idempotent_and_data_migration_preserves_credits(tmp_path):
     src_url = f"sqlite:///{src_db}"
     dst_url = f"sqlite:///{dst_db}"
 
-    assert run_migrations(src_url) == ["001_initial_schema.sql", "002_auth_tokens_and_trust.sql"]
+    assert run_migrations(src_url) == [
+        "001_initial_schema.sql",
+        "002_auth_tokens_and_trust.sql",
+        "003_neighborhood_social.sql",
+    ]
     assert run_migrations(src_url) == []
 
     src_engine = create_engine(src_url)
@@ -251,7 +255,7 @@ def test_migrations_idempotent_and_data_migration_preserves_credits(tmp_path):
     summary = migrate_data(src_url, dst_url)
     assert summary["user"][0] == summary["user"][1] == 6
     assert summary["home"][0] == summary["home"][1] == 6
-    assert summary["community_listings"][0] == summary["community_listings"][1] == 3
+    assert summary["community_listings"][0] == summary["community_listings"][1] == 6
 
 
 def test_production_hardening_headers_logging_and_guards(client, monkeypatch):
@@ -429,3 +433,71 @@ def test_email_verification_password_reset_trust_and_child_safety(client, monkey
     # 4. Public child safety (CSAE) policy page
     cs = c.get("/public/child-safety")
     assert cs.status_code == 200 and "CSAE" in cs.text
+
+
+def test_social_saves_likes_comments_follows_blocks_and_zero_credits(client):
+    c, _ = client
+    h_srini = login(c, "srini@example.com")
+    h_meera = login(c, "meera@example.com")
+    srini_id = c.get("/me", headers=h_srini).json()["id"]
+    meera_id = c.get("/me", headers=h_meera).json()["id"]
+    srini_credits_before = c.get("/me", headers=h_srini).json()["credits"]
+    meera_credits_before = c.get("/me", headers=h_meera).json()["credits"]
+
+    # Create a community listing as Srini, verify Meera sees it via pagination & filters
+    created = c.post(
+        "/community/listings",
+        headers=h_srini,
+        json={
+            "listing_type": "giveaway",
+            "category": "plants",
+            "title": "Free herb seedlings in South End",
+            "description": "Basil and mint seedlings ready for porch pickup.",
+            "city": "Charlotte",
+            "zip_code": "28203",
+            "neighborhood": "South End",
+            "schedule_note": "Weekend mornings",
+        },
+    )
+    assert created.status_code == 201
+    lid = created.json()["id"]
+
+    # Pagination & neighborhood filter
+    page0 = c.get("/community/listings?neighborhood=South%20End&limit=1&offset=0", headers=h_meera).json()
+    assert len(page0) == 1
+    assert any(x["id"] == lid for x in c.get("/community/listings?neighborhood=South%20End", headers=h_meera).json())
+
+    # Private save isolation: Meera saves listing; Srini's /saves does NOT see Meera's private save
+    assert c.post("/saves", headers=h_meera, json={"target_type": "community", "target_id": lid}).status_code == 200
+    assert any(x["id"] == lid for x in c.get("/saves", headers=h_meera).json()["community"])
+    assert not any(x["id"] == lid for x in c.get("/saves", headers=h_srini).json()["community"])
+
+    # Like toggle + comment + follow
+    lk = c.post("/likes/toggle", headers=h_meera, json={"target_type": "community", "target_id": lid})
+    assert lk.status_code == 200 and lk.json() == {"liked": True, "like_count": 1}
+    cm = c.post("/comments", headers=h_meera, json={"target_type": "community", "target_id": lid, "body": "Would love some basil!"})
+    assert cm.status_code == 201
+    assert len(c.get(f"/comments/community/{lid}", headers=h_srini).json()) == 1
+    fl = c.post(f"/follows/{srini_id}", headers=h_meera)
+    assert fl.status_code == 200 and fl.json()["following"] is True
+
+    # Notification summary & preferences + disabled-by-default local events
+    ns = c.get("/notifications/summary", headers=h_srini)
+    assert ns.status_code == 200 and "preferences" in ns.json()
+    up = c.patch("/notifications/preferences", headers=h_srini, json={"comments_enabled": False})
+    assert up.status_code == 200 and up.json()["comments_enabled"] is False
+    ev = c.get("/community/events", headers=h_meera)
+    assert ev.status_code == 200 and ev.json() == {"enabled": False, "items": []}
+
+    # Bidirectional block immediately removes follows and blocks reactions/comments/saves/follows
+    assert c.post(f"/blocks/{meera_id}", headers=h_srini).status_code == 201
+    assert c.get("/follows", headers=h_meera).json() == []
+    assert c.post("/likes/toggle", headers=h_meera, json={"target_type": "community", "target_id": lid}).status_code == 403
+    assert c.post("/comments", headers=h_meera, json={"target_type": "community", "target_id": lid, "body": "Blocked test"}).status_code == 403
+    assert c.post(f"/follows/{srini_id}", headers=h_meera).status_code == 403
+    # Saved items exclude blocked user's listings
+    assert not any(x["id"] == lid for x in c.get("/saves", headers=h_meera).json()["community"])
+
+    # Zero credit impact from all community/social actions
+    assert c.get("/me", headers=h_srini).json()["credits"] == srini_credits_before
+    assert c.get("/me", headers=h_meera).json()["credits"] == meera_credits_before

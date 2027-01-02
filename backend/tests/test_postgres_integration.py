@@ -48,7 +48,11 @@ def test_postgres_sqlite_migration_relationships_credits_and_sequences(tmp_path)
     # 1. Build a populated SQLite database with seed data + community activity
     src_db = tmp_path / "legacy_sqlite.db"
     src_url = f"sqlite:///{src_db}"
-    assert run_migrations(src_url) == ["001_initial_schema.sql", "002_auth_tokens_and_trust.sql"]
+    assert run_migrations(src_url) == [
+        "001_initial_schema.sql",
+        "002_auth_tokens_and_trust.sql",
+        "003_neighborhood_social.sql",
+    ]
     src_engine = create_engine(src_url)
     with Session(src_engine) as s:
         seed(s)
@@ -57,7 +61,7 @@ def test_postgres_sqlite_migration_relationships_credits_and_sequences(tmp_path)
     summary = migrate_data(src_url, PG_URL)
     assert summary["user"] == (6, 6)
     assert summary["home"] == (6, 6)
-    assert summary["community_listings"] == (3, 3)
+    assert summary["community_listings"] == (6, 6)
 
     # 3. Re-run migration to prove idempotency
     summary_again = migrate_data(src_url, PG_URL)

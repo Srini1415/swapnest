@@ -135,7 +135,7 @@ def remove_availability(
 @router.get("/search")
 def search(
     city: str | None = None,
-    nights: int = Query(5, ge=1, le=60),
+    nights: int | None = Query(None, ge=1, le=60),
     earliest: date | None = None,
     latest: date | None = None,
     circle_id: int | None = None,
@@ -152,8 +152,8 @@ def search(
             "home": home_brief(session, home),
             "start": start.isoformat(),
             "end": end.isoformat(),
-            "nights": nights,
-            "total_credits": nights * home.credits_per_night,
+            "nights": (end - start).days,
+            "total_credits": (end - start).days * home.credits_per_night,
         }
         for home, start, end in results
     ]

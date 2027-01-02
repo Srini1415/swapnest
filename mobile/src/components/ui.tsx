@@ -1,8 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
-import type { ComponentProps, ReactNode } from 'react';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -18,7 +20,7 @@ import {
 } from 'react-native';
 import { SafeAreaView, type Edge } from 'react-native-safe-area-context';
 
-import { colors, fonts, radius, shadow } from '@/lib/theme';
+import { colors, fonts, gradients, radius, shadow } from '@/lib/theme';
 
 export type IconName = ComponentProps<typeof Ionicons>['name'];
 
@@ -88,27 +90,64 @@ export function Button({
 }) {
   const c = buttonColors[variant];
   const off = disabled || loading;
+  const content = loading ? (
+    <ActivityIndicator color={c.fg} />
+  ) : (
+    <>
+      {icon && <Ionicons name={icon} size={small ? 16 : 18} color={c.fg} />}
+      <Txt v={small ? 'label' : 'h3'} color={c.fg}>
+        {title}
+      </Txt>
+    </>
+  );
+
+  if (variant === 'primary') {
+    return (
+      <Pressable
+        accessibilityRole="button"
+        onPress={off ? undefined : onPress}
+        style={(state) => {
+          const hovered = (state as { hovered?: boolean }).hovered;
+          return [
+            styles.buttonGradientOuter,
+            !off && styles.buttonGlow,
+            {
+              opacity: off ? 0.5 : 1,
+              transform: [{ scale: off ? 1 : state.pressed ? 0.97 : hovered ? 1.015 : 1 }],
+            },
+            style,
+          ];
+        }}>
+        <LinearGradient
+          colors={gradients.violetCta}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={[styles.button, small && styles.buttonSmall, { borderWidth: 0 }]}>
+          {content}
+        </LinearGradient>
+      </Pressable>
+    );
+  }
+
   return (
     <Pressable
       accessibilityRole="button"
       onPress={off ? undefined : onPress}
-      style={({ pressed }) => [
-        styles.button,
-        small && styles.buttonSmall,
-        { backgroundColor: c.bg, borderColor: c.border ?? c.bg, opacity: off ? 0.5 : pressed ? 0.85 : 1 },
-        variant === 'primary' && !off && styles.buttonGlow,
-        style,
-      ]}>
-      {loading ? (
-        <ActivityIndicator color={c.fg} />
-      ) : (
-        <>
-          {icon && <Ionicons name={icon} size={small ? 16 : 18} color={c.fg} />}
-          <Txt v={small ? 'label' : 'h3'} color={c.fg}>
-            {title}
-          </Txt>
-        </>
-      )}
+      style={(state) => {
+        const hovered = (state as { hovered?: boolean }).hovered;
+        return [
+          styles.button,
+          small && styles.buttonSmall,
+          {
+            backgroundColor: hovered && variant === 'outline' ? colors.surface : c.bg,
+            borderColor: hovered && variant === 'outline' ? colors.violet : (c.border ?? c.bg),
+            opacity: off ? 0.5 : state.pressed ? 0.88 : 1,
+            transform: [{ scale: off ? 1 : state.pressed ? 0.98 : 1 }],
+          },
+          style,
+        ];
+      }}>
+      {content}
     </Pressable>
   );
 }
@@ -116,12 +155,57 @@ export function Button({
 export function Card({ children, style, onPress }: { children: ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void }) {
   if (onPress) {
     return (
-      <Pressable onPress={onPress} style={({ pressed }) => [styles.card, style, pressed && { opacity: 0.92 }]}>
+      <Pressable
+        onPress={onPress}
+        style={(state) => {
+          const hovered = (state as { hovered?: boolean }).hovered;
+          return [
+            styles.card,
+            hovered && styles.cardHover,
+            state.pressed && { opacity: 0.94, transform: [{ scale: 0.985 }] },
+            style,
+          ];
+        }}>
         {children}
       </Pressable>
     );
   }
   return <View style={[styles.card, style]}>{children}</View>;
+}
+
+export function SkeletonGrid({ columns = 2, count = 4 }: { columns?: number; count?: number }) {
+  const [pulse] = useState(() => new Animated.Value(0.45));
+
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 0.95, duration: 700, useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 0.45, duration: 700, useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [pulse]);
+
+  return (
+    <View style={styles.skelGrid} accessibilityLabel="Loading nearby listings">
+      {Array.from({ length: count }).map((_, idx) => (
+        <Animated.View
+          key={idx}
+          style={[
+            styles.skelCard,
+            { opacity: pulse, width: columns === 1 ? '100%' : `${Math.floor(100 / columns) - 2}%` },
+          ]}>
+          <View style={styles.skelThumb} />
+          <View style={{ padding: 12, gap: 8 }}>
+            <View style={[styles.skelLine, { width: '42%', height: 18, borderRadius: 99 }]} />
+            <View style={[styles.skelLine, { width: '88%', height: 16 }]} />
+            <View style={[styles.skelLine, { width: '65%', height: 12 }]} />
+          </View>
+        </Animated.View>
+      ))}
+    </View>
+  );
 }
 
 type ChipTone = 'mint' | 'gold' | 'orange' | 'gray' | 'white' | 'red' | 'dark';
@@ -364,20 +448,26 @@ export function Divider() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   padded: { paddingHorizontal: 20 },
-  scrollInner: { paddingBottom: 120, gap: 20, width: '100%', maxWidth: 760, alignSelf: 'center' },
+  scrollInner: { paddingBottom: 112, gap: 16, width: '100%', maxWidth: 1312, alignSelf: 'center' },
   button: {
-    minHeight: 52,
+    minHeight: 48,
     borderRadius: radius.pill,
-    paddingHorizontal: 22,
+    paddingHorizontal: 20,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
     borderWidth: 1,
   },
+  buttonGradientOuter: { borderRadius: radius.pill, overflow: 'hidden' },
   buttonSmall: { minHeight: 38, paddingHorizontal: 14 },
-  buttonGlow: { shadowColor: colors.orange, shadowOpacity: 0.3, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 4 },
-  card: { backgroundColor: colors.card, borderRadius: radius.lg, padding: 16, ...shadow },
+  buttonGlow: { shadowColor: colors.violet, shadowOpacity: 0.28, shadowRadius: 12, shadowOffset: { width: 0, height: 5 }, elevation: 4 },
+  card: { backgroundColor: colors.card, borderRadius: radius.lg, padding: 16, borderWidth: 1, borderColor: colors.line, ...shadow },
+  cardHover: { borderColor: '#D6C5FA', shadowOpacity: 0.12, shadowRadius: 16 },
+  skelGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingVertical: 8 },
+  skelCard: { backgroundColor: colors.card, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.line, overflow: 'hidden' },
+  skelThumb: { width: '100%', aspectRatio: 4 / 3, backgroundColor: colors.surface },
+  skelLine: { backgroundColor: colors.surface, borderRadius: 6 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, paddingVertical: 6, borderRadius: radius.pill, alignSelf: 'flex-start' },
   input: {
     backgroundColor: colors.card,

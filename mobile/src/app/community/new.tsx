@@ -1,11 +1,12 @@
 import * as ImagePicker from 'expo-image-picker';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 
 import { BackHeader } from '@/components/BackHeader';
 import { Button, Card, Chip, ErrorNote, Field, Row, Screen, Txt } from '@/components/ui';
 import { api, uploadImage } from '@/lib/api';
+import { useMe } from '@/lib/auth';
 import { errorText, notify } from '@/lib/notify';
 import { colors } from '@/lib/theme';
 import type { CommunityListing, CommunityListingType } from '@/lib/types';
@@ -19,14 +20,20 @@ const TYPES: { value: CommunityListingType; label: string }[] = [
   { value: 'lend', label: 'Lend' },
 ];
 
+const VALID_TYPES = new Set<CommunityListingType>(TYPES.map((t) => t.value));
+
 export default function NewCommunityListing() {
+  const me = useMe();
   const router = useRouter();
+  const { type } = useLocalSearchParams<{ type?: string }>();
+  const initialType: CommunityListingType =
+    type && VALID_TYPES.has(type as CommunityListingType) ? (type as CommunityListingType) : 'help_request';
   const idempotencyKey = useRef<string | null>(null);
-  const [listingType, setListingType] = useState<CommunityListingType>('help_request');
+  const [listingType, setListingType] = useState<CommunityListingType>(initialType);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [city, setCity] = useState('Charlotte, NC');
-  const [zipCode, setZipCode] = useState('28203');
+  const [city, setCity] = useState(me.city || '');
+  const [zipCode, setZipCode] = useState('');
   const [neighborhood, setNeighborhood] = useState('');
   const [scheduleNote, setScheduleNote] = useState('');
   const [helpCapacity, setHelpCapacity] = useState('2');
@@ -107,10 +114,10 @@ export default function NewCommunityListing() {
             <Field label="City" value={city} onChangeText={setCity} />
           </View>
           <View style={{ flex: 1 }}>
-            <Field label="ZIP" value={zipCode} onChangeText={setZipCode} keyboardType="number-pad" />
+            <Field label="Postal / ZIP" value={zipCode} onChangeText={setZipCode} placeholder="Optional" />
           </View>
         </Row>
-        <Field label="Neighborhood (approximate area only)" value={neighborhood} onChangeText={setNeighborhood} placeholder="South End, Plaza Midwood..." />
+        <Field label="Neighborhood (approximate area only)" value={neighborhood} onChangeText={setNeighborhood} placeholder="e.g. Downtown, Midtown..." />
         <Field label="Schedule" value={scheduleNote} onChangeText={setScheduleNote} placeholder="Saturday 10 AM" />
         {(listingType === 'help_request' || listingType === 'help_offer') && (
           <Field label="Helpers needed / capacity" value={helpCapacity} onChangeText={setHelpCapacity} keyboardType="number-pad" />
@@ -128,7 +135,7 @@ export default function NewCommunityListing() {
           <Button small variant="ghost" icon="image-outline" title="Add photo" onPress={pickPhoto} disabled={busy} />
         </Row>
         <ErrorNote text={err} />
-        <Button title="Publish free post" loading={busy} disabled={!title.trim() || !description.trim()} onPress={submit} />
+        <Button title="Publish free post" loading={busy} disabled={!title.trim() || !description.trim() || city.trim().length < 2} onPress={submit} />
       </Card>
     </Screen>
   );

@@ -12,7 +12,7 @@ from .db import APP_ENV, check_db_health, db_backend_name, init_db
 from .logging_config import configure_logging
 from .policies import POLICIES
 from .policy import FULL_REFUND_DAYS, HALF_REFUND_DAYS, HOST_CANCEL_PENALTY
-from .routers import auth, circles, community, homes, media, policies, safety, swaps, wishes
+from .routers import auth, circles, community, homes, media, policies, safety, social, swaps, wishes
 from .seed import seed_if_empty
 from .storage import storage_backend_name
 
@@ -99,11 +99,12 @@ app.include_router(wishes.router)
 app.include_router(swaps.router)
 app.include_router(circles.router)
 
-# Free community marketplace, safety/moderation, private media, policies
+# Free community marketplace, safety/moderation, private media, policies, social saves/likes/comments
 app.include_router(community.router)
 app.include_router(safety.router)
 app.include_router(media.router)
 app.include_router(policies.router)
+app.include_router(social.router)
 
 
 @app.get("/health")
