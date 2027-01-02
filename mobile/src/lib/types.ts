@@ -232,3 +232,108 @@ export type SavedItemsResponse = {
   homes: HomeBrief[];
   count: number;
 };
+
+export type DirectConversation = {
+  id: string;
+  status: 'pending' | 'accepted' | 'declined';
+  requested_by_id: number;
+  i_requested: boolean;
+  archived: boolean;
+  muted: boolean;
+  other: {
+    id: number;
+    name: string;
+    avatar_url: string;
+    city: string;
+    verified: boolean;
+    online: boolean;
+  };
+  last_message: {
+    id: string;
+    body: string;
+    sender_id: number;
+    created_at: string;
+  } | null;
+  unread_count: number;
+  updated_at: string;
+};
+
+export type DirectMessage = {
+  id: string;
+  conversation_id: string;
+  sender_id: number;
+  sender_name: string;
+  body: string;
+  media_url: string;
+  reply_to_id: string | null;
+  reactions: Record<string, number[]>;
+  delivered_at: string | null;
+  read_at: string | null;
+  created_at: string;
+};
+
+export type CallSession = {
+  id: string;
+  conversation_id: string;
+  caller_id: number;
+  callee_id: number;
+  call_type: 'voice' | 'video';
+  status: 'ringing' | 'active' | 'ended' | 'missed' | 'declined';
+  started_at: string;
+  ended_at: string | null;
+  duration_sec: number;
+};
+
+export type ScheduledCall = {
+  id: string;
+  conversation_id: string;
+  proposer_id: number;
+  invitee_id: number;
+  call_type: 'voice' | 'video';
+  scheduled_for_utc: string;
+  proposer_tz: string;
+  status: 'proposed' | 'accepted' | 'declined' | 'cancelled';
+  note: string;
+  created_at: string;
+};
+
+export type IceConfig = {
+  iceServers: { urls: string | string[]; username?: string; credential?: string }[];
+  turn_configured: boolean;
+};
+
+export type PresencePrefs = {
+  show_online_status: boolean;
+  allow_calls_from_contacts: boolean;
+  preferred_destinations: string[];
+};
+
+export type GroupCategory = {
+  key: string;
+  label: string;
+};
+
+export type CommunityGroup = {
+  id: string;
+  creator_id: number;
+  name: string;
+  description: string;
+  category: string;
+  city: string;
+  country: string;
+  language: string;
+  platform: 'swapnest' | 'whatsapp' | 'facebook' | 'telegram';
+  invite_url: string;
+  organizer_authorized: boolean;
+  member_count: number;
+  joined_by_me: boolean;
+  created_at: string;
+};
+
+export type ReciprocalMatch = {
+  my_home: HomeBrief;
+  their_home: HomeBrief;
+  my_available_window: { start: string; end: string };
+  their_available_window: { start: string; end: string };
+  reason: string;
+};

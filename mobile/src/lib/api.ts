@@ -20,12 +20,17 @@ function defaultBaseUrl(): string {
 }
 
 export const API_URL = defaultBaseUrl();
+export const WS_URL = API_URL.replace(/^http:/i, 'ws:').replace(/^https:/i, 'wss:');
 
 let token: string | null = null;
 let onUnauthorized: (() => void) | null = null;
 
 export function setToken(t: string | null) {
   token = t;
+}
+
+export function getToken(): string | null {
+  return token;
 }
 
 export function setUnauthorizedHandler(fn: (() => void) | null) {
@@ -101,6 +106,7 @@ export async function uploadImage(
 export const api = {
   get: <T>(path: string) => request<T>('GET', path),
   post: <T>(path: string, body: unknown = {}) => request<T>('POST', path, body),
+  put: <T>(path: string, body: unknown = {}) => request<T>('PUT', path, body),
   patch: <T>(path: string, body: unknown) => request<T>('PATCH', path, body),
   del: <T>(path: string) => request<T>('DELETE', path),
 };

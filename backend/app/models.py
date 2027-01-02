@@ -383,3 +383,108 @@ class NotificationPref(SQLModel, table=True):
     community_updates: bool = Field(default=True)
     last_read_at: datetime = Field(default_factory=utcnow)
 
+
+# ---------- Real-Time Private Chat, WebRTC Calls & Worldwide Community Groups ----------
+
+
+class DirectConversation(SQLModel, table=True):
+    __tablename__ = "direct_conversations"
+    __table_args__ = (UniqueConstraint("participant_a_id", "participant_b_id", name="uq_dm_pair"),)
+
+    id: str = Field(default_factory=new_uuid, primary_key=True)
+    participant_a_id: int = Field(foreign_key="user.id", index=True)
+    participant_b_id: int = Field(foreign_key="user.id", index=True)
+    requested_by_id: int = Field(foreign_key="user.id")
+    status: str = Field(default="pending", index=True)  # pending, accepted, declined
+    archived_by_a: bool = Field(default=False)
+    archived_by_b: bool = Field(default=False)
+    muted_by_a: bool = Field(default=False)
+    muted_by_b: bool = Field(default=False)
+    created_at: datetime = Field(default_factory=utcnow)
+    updated_at: datetime = Field(default_factory=utcnow, index=True)
+
+
+class DirectMessage(SQLModel, table=True):
+    __tablename__ = "direct_messages"
+
+    id: str = Field(default_factory=new_uuid, primary_key=True)
+    conversation_id: str = Field(foreign_key="direct_conversations.id", index=True)
+    sender_id: int = Field(foreign_key="user.id", index=True)
+    body: str
+    media_url: str = ""
+    reply_to_id: Optional[str] = None
+    reactions_json: str = "{}"
+    delivered_at: Optional[datetime] = None
+    read_at: Optional[datetime] = None
+    created_at: datetime = Field(default_factory=utcnow, index=True)
+
+
+class CallSession(SQLModel, table=True):
+    __tablename__ = "call_sessions"
+
+    id: str = Field(default_factory=new_uuid, primary_key=True)
+    conversation_id: str = Field(foreign_key="direct_conversations.id", index=True)
+    caller_id: int = Field(foreign_key="user.id", index=True)
+    callee_id: int = Field(foreign_key="user.id", index=True)
+    call_type: str = Field(default="voice")  # voice, video
+    status: str = Field(default="ringing", index=True)  # ringing, active, ended, missed, declined
+    started_at: datetime = Field(default_factory=utcnow)
+    ended_at: Optional[datetime] = None
+    duration_sec: int = Field(default=0)
+
+
+class ScheduledCall(SQLModel, table=True):
+    __tablename__ = "scheduled_calls"
+
+    id: str = Field(default_factory=new_uuid, primary_key=True)
+    conversation_id: str = Field(foreign_key="direct_conversations.id", index=True)
+    proposer_id: int = Field(foreign_key="user.id", index=True)
+    invitee_id: int = Field(foreign_key="user.id", index=True)
+    call_type: str = Field(default="video")  # voice, video
+    scheduled_for_utc: datetime = Field(index=True)
+    proposer_tz: str = Field(default="UTC")
+    status: str = Field(default="proposed", index=True)  # proposed, accepted, declined, rescheduled, cancelled
+    note: str = ""
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class CommunityGroup(SQLModel, table=True):
+    __tablename__ = "community_groups"
+
+    id: str = Field(default_factory=new_uuid, primary_key=True)
+    creator_id: int = Field(foreign_key="user.id", index=True)
+    name: str
+    description: str = ""
+    category: str = Field(index=True)
+    city: str = Field(index=True)
+    country: str = ""
+    language: str = Field(default="English", index=True)
+    platform: str = Field(default="swapnest", index=True)  # swapnest, whatsapp, facebook, telegram
+    invite_url: str = ""
+    organizer_authorized: bool = Field(default=True)
+    member_count: int = Field(default=1)
+    created_at: datetime = Field(default_factory=utcnow)
+
+
+class CommunityGroupMember(SQLModel, table=True):
+    __tablename__ = "community_group_members"
+    __table_args__ = (UniqueConstraint("group_id", "user_id", name="uq_group_member"),)
+
+    id: str = Field(default_factory=new_uuid, primary_key=True)
+    group_id: str = Field(foreign_key="community_groups.id", index=True)
+    user_id: int = Field(foreign_key="user.id", index=True)
+    role: str = Field(default="member")  # admin, member
+    joined_at: datetime = Field(default_factory=utcnow)
+
+
+class UserPresencePref(SQLModel, table=True):
+    __tablename__ = "user_presence_prefs"
+
+    user_id: int = Field(foreign_key="user.id", primary_key=True)
+    show_online_status: bool = Field(default=True)
+    interests_json: str = "[]"
+    preferred_destinations_json: str = "[]"
+    flexible_dates: bool = Field(default=True)
+    updated_at: datetime = Field(default_factory=utcnow)
+
+

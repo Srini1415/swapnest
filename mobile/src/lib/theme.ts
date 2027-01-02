@@ -39,6 +39,8 @@ export const colors = {
   goldSoft: '#FFF0C7',
   red: '#AD254C',
   redSoft: '#FFE1E5',
+  emerald: '#10B981',
+  danger: '#DC2626',
   white: '#FFFFFF',
 };
 

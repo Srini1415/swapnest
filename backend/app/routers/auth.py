@@ -387,9 +387,21 @@ def _execute_account_deletion(session: Session, user: User, reason: str) -> Dele
         lst.updated_at = utcnow()
         session.add(lst)
 
-    # Clean up personal saves, likes, comments, follows, and notification preferences
+    # Clean up personal saves, likes, comments, follows, notification preferences, DMs, calls & groups
     from sqlalchemy import delete as sa_delete
-    from ..models import ListingComment, ListingLike, NotificationPref, SavedItem, UserFollow
+    from ..models import (
+        CallSession,
+        CommunityGroupMember,
+        DirectConversation,
+        DirectMessage,
+        ListingComment,
+        ListingLike,
+        NotificationPref,
+        SavedItem,
+        ScheduledCall,
+        UserFollow,
+        UserPresencePref,
+    )
 
     session.exec(sa_delete(SavedItem).where(SavedItem.user_id == user.id))
     session.exec(sa_delete(ListingLike).where(ListingLike.user_id == user.id))
@@ -398,6 +410,27 @@ def _execute_account_deletion(session: Session, user: User, reason: str) -> Dele
         sa_delete(UserFollow).where(or_(UserFollow.follower_id == user.id, UserFollow.followed_id == user.id))
     )
     session.exec(sa_delete(NotificationPref).where(NotificationPref.user_id == user.id))
+    session.exec(sa_delete(UserPresencePref).where(UserPresencePref.user_id == user.id))
+    session.exec(sa_delete(CommunityGroupMember).where(CommunityGroupMember.user_id == user.id))
+    session.exec(
+        sa_delete(ScheduledCall).where(
+            or_(ScheduledCall.proposer_id == user.id, ScheduledCall.invitee_id == user.id)
+        )
+    )
+    session.exec(
+        sa_delete(CallSession).where(or_(CallSession.caller_id == user.id, CallSession.callee_id == user.id))
+    )
+    user_convs = session.exec(
+        select(DirectConversation.id).where(
+            or_(
+                DirectConversation.participant_a_id == user.id,
+                DirectConversation.participant_b_id == user.id,
+            )
+        )
+    ).all()
+    if user_convs:
+        session.exec(sa_delete(DirectMessage).where(DirectMessage.conversation_id.in_(user_convs)))  # type: ignore[attr-defined]
+        session.exec(sa_delete(DirectConversation).where(DirectConversation.id.in_(user_convs)))  # type: ignore[attr-defined]
 
     # Revoke all active sessions & anonymize PII
     user.account_status = "deleted"

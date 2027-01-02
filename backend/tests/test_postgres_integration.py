@@ -52,6 +52,7 @@ def test_postgres_sqlite_migration_relationships_credits_and_sequences(tmp_path)
         "001_initial_schema.sql",
         "002_auth_tokens_and_trust.sql",
         "003_neighborhood_social.sql",
+        "004_global_social_realtime.sql",
     ]
     src_engine = create_engine(src_url)
     with Session(src_engine) as s:

@@ -245,6 +245,7 @@ def test_migrations_idempotent_and_data_migration_preserves_credits(tmp_path):
         "001_initial_schema.sql",
         "002_auth_tokens_and_trust.sql",
         "003_neighborhood_social.sql",
+        "004_global_social_realtime.sql",
     ]
     assert run_migrations(src_url) == []
 

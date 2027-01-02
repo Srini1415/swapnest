@@ -103,6 +103,79 @@ def list_swaps(user: User = Depends(current_user), session: Session = Depends(ge
     return [swap_out(session, s, user.id) for s in rows]
 
 
+@router.get("/swaps/reciprocal-matches")
+def reciprocal_matches(user: User = Depends(current_user), session: Session = Depends(get_session)):
+    """Automatically find mutual 1-to-1 home exchanges where User A wants User B's city and User B wants User A's city."""
+    import json as _json
+    from datetime import date as _date, timedelta as _td
+    from sqlalchemy import or_ as _or
+    from ..models import UserBlock, UserPresencePref, Wish
+    from ..serializers import home_brief
+
+    assert user.id is not None
+    my_homes = session.exec(select(Home).where(Home.owner_id == user.id, Home.active == True)).all()  # noqa: E712
+    if not my_homes:
+        return []
+
+    def _wanted_cities(uid: int) -> list[str]:
+        wishes = [w.city.strip() for w in session.exec(select(Wish).where(Wish.user_id == uid)).all() if w.city.strip()]
+        pref = session.get(UserPresencePref, uid)
+        pref_dests = _json.loads(pref.preferred_destinations_json or "[]") if pref else []
+        return wishes + [d.strip() for d in pref_dests if isinstance(d, str) and d.strip()]
+
+    def _wants_home(destinations: list[str], home: Home) -> bool:
+        for dest in destinations:
+            dl = dest.lower()
+            if dl in ("anywhere", "worldwide", "anywhere in the usa", "anywhere in usa"):
+                return True
+            if matching.city_matches(home.city, dest, home.state):
+                return True
+        return False
+
+    my_dests = _wanted_cities(user.id)
+    if not my_dests:
+        return []
+
+    blocked_rows = session.exec(
+        select(UserBlock).where(_or(UserBlock.blocker_id == user.id, UserBlock.blocked_id == user.id))
+    ).all()
+    blocked_ids = {r.blocker_id for r in blocked_rows} | {r.blocked_id for r in blocked_rows}
+    blocked_ids.discard(user.id)
+
+    today = _date.today()
+    horizon = today + _td(days=180)
+    other_homes = session.exec(
+        select(Home).where(Home.active == True, Home.owner_id != user.id)  # noqa: E712
+    ).all()
+
+    matches = []
+    for my_home in my_homes:
+        my_stay = matching.first_fit(session, my_home, None, today, horizon)
+        if not my_stay:
+            continue
+        for other_home in other_homes:
+            if other_home.owner_id in blocked_ids:
+                continue
+            if not _wants_home(my_dests, other_home):
+                continue
+            other_dests = _wanted_cities(other_home.owner_id)
+            if not other_dests or not _wants_home(other_dests, my_home):
+                continue
+            other_stay = matching.first_fit(session, other_home, None, today, horizon)
+            if not other_stay:
+                continue
+            matches.append(
+                {
+                    "my_home": home_brief(session, my_home),
+                    "their_home": home_brief(session, other_home),
+                    "my_available_window": {"start": my_stay[0].isoformat(), "end": my_stay[1].isoformat()},
+                    "their_available_window": {"start": other_stay[0].isoformat(), "end": other_stay[1].isoformat()},
+                    "reason": f"Mutual match: {my_home.city} ↔ {other_home.city}",
+                }
+            )
+    return matches
+
+
 @router.get("/swaps/{swap_id}")
 def get_swap(swap_id: int, user: User = Depends(current_user), session: Session = Depends(get_session)):
     swap = _swap_for(session, swap_id, user)

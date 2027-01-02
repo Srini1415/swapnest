@@ -185,6 +185,20 @@ export default function CommunityDetail() {
             />
             <Button
               small
+              variant="outline"
+              icon="chatbubble-ellipses-outline"
+              title="Message"
+              onPress={() =>
+                run(async () => {
+                  const conv = await api.post<{ id: string }>('/dm/conversations', {
+                    other_user_id: listing.owner_id,
+                  });
+                  router.push({ pathname: '/dm/[id]', params: { id: conv.id } });
+                })
+              }
+            />
+            <Button
+              small
               variant="ghost"
               icon="ban-outline"
               title="Block member"
