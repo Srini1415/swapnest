@@ -303,6 +303,77 @@ def seed(session: Session) -> None:
     ]
     for item in community:
         session.add(item)
+
+    from .models import CommunityGroup, CommunityGroupMember, DirectConversation, DirectMessage
+
+    groups = [
+        CommunityGroup(
+            creator_id=srini.id,
+            name="Charlotte Telugu Families",
+            description="Weekend potlucks, festivals, kids activities, and newcomer help across Charlotte.",
+            category="telugu",
+            city="Charlotte, NC",
+            country="USA",
+            language="Telugu / English",
+            platform="swapnest",
+            member_count=1,
+        ),
+        CommunityGroup(
+            creator_id=priya.id,
+            name="South End Buy Nothing & Free Sharing",
+            description="100% free giveaways, tool lending, and neighbor-to-neighbor help in South End.",
+            category="buy_nothing",
+            city="Charlotte, NC",
+            country="USA",
+            language="English",
+            platform="swapnest",
+            member_count=1,
+        ),
+        CommunityGroup(
+            creator_id=mike.id,
+            name="Charlotte Weekend Cricket & Sports",
+            description="Friendly Saturday morning tennis-ball cricket, pickleball, and running meetups.",
+            category="sports_cricket",
+            city="Charlotte, NC",
+            country="USA",
+            language="English / Hindi / Telugu",
+            platform="swapnest",
+            member_count=1,
+        ),
+        CommunityGroup(
+            creator_id=aisha.id,
+            name="Worldwide Free Home Swappers",
+            description="Connect with families open to mutual home exchanges across the US, Europe, and Asia.",
+            category="home_exchanges",
+            city="Worldwide",
+            country="Global",
+            language="English",
+            platform="swapnest",
+            member_count=1,
+        ),
+    ]
+    for grp in groups:
+        session.add(grp)
+    session.flush()
+    for grp in groups:
+        session.add(CommunityGroupMember(group_id=grp.id, user_id=grp.creator_id, role="admin"))
+
+    a, b = (srini.id, aisha.id) if srini.id < aisha.id else (aisha.id, srini.id)
+    dm = DirectConversation(
+        participant_a_id=a,
+        participant_b_id=b,
+        requested_by_id=aisha.id,
+        status="accepted",
+    )
+    session.add(dm)
+    session.flush()
+    session.add(
+        DirectMessage(
+            conversation_id=dm.id,
+            sender_id=aisha.id,
+            body="Hi Srini! Would love to chat about a weekend home swap or borrowing tools anytime.",
+        )
+    )
     session.commit()
 
 

@@ -12,7 +12,7 @@ from .db import APP_ENV, check_db_health, db_backend_name, init_db
 from .logging_config import configure_logging
 from .policies import POLICIES
 from .policy import FULL_REFUND_DAYS, HALF_REFUND_DAYS, HOST_CANCEL_PENALTY
-from .routers import auth, circles, community, homes, media, policies, safety, social, swaps, wishes
+from .routers import auth, circles, community, groups, homes, media, policies, realtime, safety, social, swaps, wishes
 from .seed import seed_if_empty
 from .storage import storage_backend_name
 
@@ -76,7 +76,7 @@ async def security_headers_and_request_log(request: Request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
-    response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
+    response.headers["Permissions-Policy"] = "geolocation=(self), microphone=(self), camera=(self)"
     if APP_ENV in ("staging", "production"):
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     logger.info(
@@ -99,12 +99,14 @@ app.include_router(wishes.router)
 app.include_router(swaps.router)
 app.include_router(circles.router)
 
-# Free community marketplace, safety/moderation, private media, policies, social saves/likes/comments
+# Free community marketplace, safety/moderation, private media, policies, social, realtime chat/calls & groups
 app.include_router(community.router)
 app.include_router(safety.router)
 app.include_router(media.router)
 app.include_router(policies.router)
 app.include_router(social.router)
+app.include_router(realtime.router)
+app.include_router(groups.router)
 
 
 @app.get("/health")

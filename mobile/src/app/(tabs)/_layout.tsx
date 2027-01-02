@@ -19,10 +19,10 @@ type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>['tabBar']>
 
 const PRIMARY_TABS: { name: string; label: string; icon: IconName; active: IconName; isCenter?: boolean }[] = [
   { name: 'index', label: 'Explore', icon: 'compass-outline', active: 'compass' },
-  { name: 'community', label: 'Community', icon: 'people-outline', active: 'people' },
+  { name: 'swaps', label: 'Swaps', icon: 'swap-horizontal-outline', active: 'swap-horizontal' },
   { name: 'post', label: 'Post', icon: 'add', active: 'add', isCenter: true },
+  { name: 'community', label: 'Community', icon: 'people-outline', active: 'people' },
   { name: 'messages', label: 'Messages', icon: 'chatbubble-ellipses-outline', active: 'chatbubble-ellipses' },
-  { name: 'saved', label: 'Saved', icon: 'bookmark-outline', active: 'bookmark' },
 ];
 
 function DesktopTopNav({
@@ -35,10 +35,9 @@ function DesktopTopNav({
   const me = useMe();
   const navLinks = [
     { name: 'index', label: 'Explore', href: '/' as const },
+    { name: 'swaps', label: 'Swaps', href: '/swaps' as const },
     { name: 'community', label: 'Community', href: '/community' as const },
-    { name: 'swaps', label: 'My Activity', href: '/swaps' as const },
     { name: 'messages', label: 'Messages', href: '/messages' as const },
-    { name: 'saved', label: 'Saved', href: '/saved' as const },
   ];
   return (
     <View style={styles.topNavOuter}>
@@ -64,6 +63,16 @@ function DesktopTopNav({
           })}
         </View>
         <View style={styles.topNavRight}>
+          <Pressable
+            onPress={() => router.push('/saved')}
+            accessibilityLabel="Saved items"
+            style={[styles.iconBtn, activeName === 'saved' && { borderColor: colors.violet, backgroundColor: colors.violetSoft }]}>
+            <Ionicons
+              name={activeName === 'saved' ? 'bookmark' : 'bookmark-outline'}
+              size={19}
+              color={activeName === 'saved' ? colors.violet : colors.ink}
+            />
+          </Pressable>
           <Pressable
             onPress={() => router.push('/swaps')}
             accessibilityLabel="Alerts and activity"
