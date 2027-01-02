@@ -44,13 +44,7 @@ const TRENDING_SHORTCUTS: { label: string; icon: IconName; filter: FeedFilter; t
 type LocationFilter =
   | { mode: 'everywhere'; label: 'Everywhere' }
   | { mode: 'city'; label: string }
-  | { mode: 'neighborhood'; label: string; city?: string };
-
-/** Normalize "Charlotte, NC" -> "Charlotte" so city filters match both "Charlotte" and "Charlotte, NC". */
-const cityQueryToken = (raw?: string): string | undefined => {
-  const token = raw?.split(',')[0]?.trim();
-  return token || undefined;
-};
+  | { mode: 'neighborhood'; label: string; city: string };
 
 type FeedCardItem =
   | { kind: 'community'; id: string; data: CommunityListing }
@@ -80,7 +74,7 @@ export default function Explore() {
     forUserKey: string;
     filter: LocationFilter;
   } | null>(null);
-  const [knownNeighborhoods, setKnownNeighborhoods] = useState<string[]>([]);
+  const [knownNeighborhoods, setKnownNeighborhoods] = useState<{ name: string; city: string }[]>([]);
   const [locating, setLocating] = useState(false);
   const [showAreaPicker, setShowAreaPicker] = useState(false);
 
@@ -129,9 +123,9 @@ export default function Explore() {
               : filter;
         const cityParam =
           locationFilter.mode === 'city'
-            ? cityQueryToken(locationFilter.label)
+            ? locationFilter.label
             : locationFilter.mode === 'neighborhood'
-              ? cityQueryToken(locationFilter.city)
+              ? locationFilter.city
               : undefined;
         const areaParam = locationFilter.mode === 'neighborhood' ? locationFilter.label : undefined;
 
@@ -161,11 +155,16 @@ export default function Explore() {
         if (myReq !== reqIdRef.current) return;
         setCommunity((prev) => (nextOffset === 0 ? commData : [...prev, ...commData]));
         setKnownNeighborhoods((prev) => {
-          const merged = new Set(prev);
+          const seen = new Map<string, { name: string; city: string }>();
+          for (const item of prev) seen.set(`${item.city.toLowerCase()}::${item.name.toLowerCase()}`, item);
           for (const row of commData) {
-            if (row.neighborhood?.trim()) merged.add(row.neighborhood.trim());
+            const name = row.neighborhood?.trim();
+            const rowCity = row.city?.trim();
+            if (name && rowCity) {
+              seen.set(`${rowCity.toLowerCase()}::${name.toLowerCase()}`, { name, city: rowCity });
+            }
           }
-          return Array.from(merged);
+          return Array.from(seen.values());
         });
         setHasMore(commData.length === PAGE_SIZE);
         setOffset(nextOffset);
@@ -243,14 +242,25 @@ export default function Explore() {
           const coarseLat = pos.coords.latitude.toFixed(2);
           const coarseLon = pos.coords.longitude.toFixed(2);
           const res = await fetch(
-            `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&lat=${encodeURIComponent(coarseLat)}&lon=${encodeURIComponent(coarseLon)}`,
+            `https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=12&lat=${encodeURIComponent(coarseLat)}&lon=${encodeURIComponent(coarseLon)}`,
             { headers: { Accept: 'application/json' } },
           );
           if (res.ok) {
             const data = (await res.json()) as {
-              address?: { city?: string; town?: string; village?: string; state?: string; country?: string };
+              address?: {
+                city?: string;
+                town?: string;
+                village?: string;
+                municipality?: string;
+                county?: string;
+              };
             };
-            const locality = data.address?.city || data.address?.town || data.address?.village;
+            const locality =
+              data.address?.city ||
+              data.address?.town ||
+              data.address?.village ||
+              data.address?.municipality ||
+              data.address?.county;
             if (locality) {
               setLocationFilter({ mode: 'city', label: locality });
               setShowAreaPicker(false);
@@ -282,15 +292,13 @@ export default function Explore() {
     if (locationFilter.mode === 'city' && locationFilter.label !== savedCity) {
       opts.push(locationFilter);
     }
-    const activeCity =
-      locationFilter.mode === 'city'
-        ? locationFilter.label
-        : locationFilter.mode === 'neighborhood'
-          ? locationFilter.city
-          : savedCity;
-    for (const n of knownNeighborhoods) {
-      if (n !== savedCity && n !== locationFilter.label) {
-        opts.push({ mode: 'neighborhood', label: n, city: activeCity });
+    for (const item of knownNeighborhoods) {
+      const isSelected =
+        locationFilter.mode === 'neighborhood' &&
+        locationFilter.label === item.name &&
+        locationFilter.city === item.city;
+      if (!isSelected && item.name !== savedCity) {
+        opts.push({ mode: 'neighborhood', label: item.name, city: item.city });
       }
     }
     if (locationFilter.mode === 'neighborhood') {
@@ -354,10 +362,16 @@ export default function Explore() {
             </Txt>
           </Pressable>
           {areaOptions.map((opt) => {
-            const active = locationFilter.mode === opt.mode && locationFilter.label === opt.label;
+            const active =
+              locationFilter.mode === opt.mode &&
+              locationFilter.label === opt.label &&
+              (opt.mode !== 'neighborhood' ||
+                (locationFilter.mode === 'neighborhood' && locationFilter.city === opt.city));
+            const key =
+              opt.mode === 'neighborhood' ? `${opt.mode}-${opt.city}-${opt.label}` : `${opt.mode}-${opt.label}`;
             return (
               <Pressable
-                key={`${opt.mode}-${opt.label}`}
+                key={key}
                 onPress={() => {
                   setLocationFilter(opt);
                   setShowAreaPicker(false);

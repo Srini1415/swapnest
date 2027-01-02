@@ -66,6 +66,23 @@ def _is_blocked_pair(session: Session, a: int, b: int) -> bool:
     )
 
 
+def _city_matches(listing_city: str, query_city: str) -> bool:
+    """Match 'Charlotte, NC' against 'Charlotte' or 'Charlotte, NC', without mixing 'Portland, OR' with 'Portland, ME'."""
+    lc = (listing_city or "").strip().lower()
+    qc = (query_city or "").strip().lower()
+    if not qc:
+        return True
+    if qc in lc:
+        return True
+    l_parts = [p.strip() for p in lc.split(",", 1)]
+    q_parts = [p.strip() for p in qc.split(",", 1)]
+    if l_parts[0] != q_parts[0]:
+        return False
+    if len(l_parts) > 1 and l_parts[1] and len(q_parts) > 1 and q_parts[1]:
+        return q_parts[1] in l_parts[1] or l_parts[1] in q_parts[1]
+    return True
+
+
 def _max_capacity(listing: CommunityListing) -> int:
     if listing.listing_type in ("help_request", "help_offer"):
         return max(1, min(listing.help_capacity, 20))
@@ -99,7 +116,7 @@ def list_community_listings(
     for row in rows:
         if row.owner_id in blocked:
             continue
-        if city and city.lower() not in row.city.lower():
+        if city and not _city_matches(row.city, city):
             continue
         if zip_code and row.zip_code != zip_code.strip():
             continue
